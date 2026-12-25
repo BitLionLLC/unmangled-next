@@ -1,5 +1,7 @@
 [build]
-  command = "npm run build"
+  # With a deploy key, updates the Convex functions too. Without one, the tools still build,
+  # but payments use whatever is already on Convex.
+  command = 'if [ -n "$CONVEX_DEPLOY_KEY" ]; then npx convex deploy --cmd "npm run build"; else npm run build; fi'
   publish = "out"
 
 [build.environment]

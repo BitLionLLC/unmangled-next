@@ -1,4 +1,4 @@
-export type ToolId = "split" | "zeros" | "columns";
+export type ToolId = "split" | "zeros" | "encoding" | "duplicates" | "columns" | "merge" | "compare" | "dates" | "shopify";
 
 export interface ToolInfo {
   id: ToolId;
@@ -37,6 +37,28 @@ export const tools: Record<ToolId, ToolInfo> = {
       "Convert your original CSV to an XLSX with ZIP codes, SKUs, and long numbers stored as text, so Excel can't change them. Nothing is uploaded.",
     related: ["columns", "split"],
   },
+  encoding: {
+    id: "encoding",
+    slug: "strange-characters-in-csv",
+    problem: "Strange characters such as Ã© or � in a CSV",
+    short: "Fix strange characters",
+    summary: "Find out how the file is really encoded, repair garbled letters, and save it as UTF-8.",
+    metaTitle: "Strange characters in a CSV (Ã©, â€™, �): how to fix them",
+    metaDescription:
+      "Repair garbled letters such as Ã© and â€™ in a CSV and save it as UTF-8. See every change first. Works in your browser with no upload.",
+    related: ["zeros", "columns", "merge"],
+  },
+  duplicates: {
+    id: "duplicates",
+    slug: "remove-duplicate-rows-from-csv",
+    problem: "Duplicate rows in a CSV",
+    short: "Remove duplicate rows",
+    summary: "Choose which columns count, see each group of duplicates, and decide which row to keep.",
+    metaTitle: "Remove duplicate rows from a CSV, by the columns you choose",
+    metaDescription:
+      "Find duplicate CSV rows by any columns, ignore spaces and capital letters, and choose which row to keep. Runs in your browser with no upload.",
+    related: ["compare", "merge", "columns"],
+  },
   columns: {
     id: "columns",
     slug: "csv-rows-wrong-number-of-columns",
@@ -47,6 +69,50 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaDescription:
       "See the exact CSV lines with too many or too few columns, find out why, and export a repaired file. Runs in your browser with no upload.",
     related: ["split", "zeros"],
+  },
+  merge: {
+    id: "merge",
+    slug: "merge-csv-files-with-different-columns",
+    problem: "Combine CSV files that have different columns",
+    short: "Merge CSV files",
+    summary: "Line up columns by name, check the match, and get one file with nothing dropped on the way.",
+    metaTitle: "Merge CSV files with different columns, without uploading them",
+    metaDescription:
+      "Combine CSVs whose columns differ in order, name, or number. Check how the columns line up before you download. Nothing is uploaded.",
+    related: ["duplicates", "compare", "columns"],
+  },
+  compare: {
+    id: "compare",
+    slug: "compare-two-csv-files",
+    problem: "Find what changed between two CSV files",
+    short: "Compare two CSVs",
+    summary: "Match rows by an ID, then see which were added, removed, or changed, value by value.",
+    metaTitle: "Compare two CSV files and see what changed",
+    metaDescription:
+      "Match two CSVs by a key column, in any row order, and list added rows, removed rows, and every changed value. Runs in your browser.",
+    related: ["duplicates", "merge", "split"],
+  },
+  dates: {
+    id: "dates",
+    slug: "csv-mixed-date-formats",
+    problem: "A CSV with mixed date formats",
+    short: "Fix mixed dates",
+    summary: "Turn every date into one format. Unclear ones, such as 03/04/2026, wait for your decision.",
+    metaTitle: "Mixed date formats in a CSV: make them all the same",
+    metaDescription:
+      "Convert mixed CSV dates to one format. Dates that could be read two ways, such as 03/04/2026, are flagged for you to decide. No upload.",
+    related: ["zeros", "columns", "encoding"],
+  },
+  shopify: {
+    id: "shopify",
+    slug: "shopify-product-csv-errors",
+    problem: "Shopify won’t import your product CSV",
+    short: "Check a Shopify product CSV",
+    summary: "Find problems with columns, handles, variants, prices, and image links, then export a corrected file.",
+    metaTitle: "Shopify product CSV import errors: find and fix them",
+    metaDescription:
+      "Check a Shopify product CSV for missing columns, bad handles, repeated variants, prices, and image links before you import. No upload.",
+    related: ["columns", "compare", "encoding"],
   },
 };
 

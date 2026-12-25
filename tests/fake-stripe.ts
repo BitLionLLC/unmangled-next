@@ -15,6 +15,8 @@ export class FakeStripe {
   objects = new Map<string, Obj>();
   events: Obj[] = [];
   requests: string[] = [];
+  /** The amounts of the test prices, in cents. */
+  prices: Record<string, number> = { price_1UqP6cKTiWhpJMC5Fd2vqtsv: 900, price_1UqP7DKTiWhpJMC5HmILIwp3: 1500 };
   webhookUrl: string | null = null;
   port = 0;
   private count = 0;
@@ -36,7 +38,7 @@ export class FakeStripe {
     return this.put({
       id, object: "checkout.session", mode: form.mode, metadata: form.metadata ?? {}, payment_status: "unpaid", status: "open",
       created: seconds(), customer: null, payment_intent: null, subscription: null, success_url: form.success_url, cancel_url: form.cancel_url,
-      line_items_sent: form.line_items, subscription_metadata: form.subscription_data?.metadata, url: `http://localhost:${this.port}/pay/${id}`,
+      line_items_sent: form.line_items, currency: "usd", amount_subtotal: this.prices[form.line_items?.[0]?.price] ?? null, subscription_metadata: form.subscription_data?.metadata, url: `http://localhost:${this.port}/pay/${id}`,
     });
   }
 

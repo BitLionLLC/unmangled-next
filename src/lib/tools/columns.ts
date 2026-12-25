@@ -240,17 +240,13 @@ function suggestMerge(rows: Row[], state: Pick<ColumnsState, "expected" | "facts
 
 const none = (): Record<IssueKind, number> => ({ extra: 0, short: 0, broken: 0, unclosed: 0, stray: 0, separator: 0, trailing: 0 });
 
-export interface ColumnsReadOptions {
-  expected?: number;
-}
-
 export const columns: Tool<ColumnsState, ColumnsReport, ColumnsOptions, ColumnsPreview> = {
   async analyze(blob, read, ctx) {
     const plan = await planRead(blob, read, ctx);
     const sample = await readSample(blob, plan);
     if (!sample.length) throw new UserError("This file only contains blank lines. There are no rows to check.");
     const headerColumns = sample[0].cells.length;
-    const expected = Math.max((read as ColumnsReadOptions).expected ?? headerColumns, 1);
+    const expected = Math.max(read.expected ?? headerColumns, 1);
     const kinds = columnKinds(
       sample.slice(1).map((r) => r.cells).filter((c) => c.length === expected),
       expected,

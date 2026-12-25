@@ -1,6 +1,20 @@
 import type { ReadOptions, ReadPlan } from "../csv/read";
 import type { Context } from "../csv/source";
 
+/** How to read a file, plus the choices that change what a tool looks for. */
+export interface AnalyzeOptions extends ReadOptions {
+  /** Columns each row should have. */
+  expected?: number;
+  /** Columns the tool should look at, by position. */
+  columns?: number[];
+  trim?: boolean;
+  ignoreCase?: boolean;
+  /** Columns to leave out of a comparison, by position. */
+  skip?: number[];
+  /** With several files: how to read each one. */
+  each?: ReadOptions[];
+}
+
 export interface FileFacts extends ReadPlan {
   bytes: number;
   rows: number;
@@ -23,6 +37,8 @@ export interface Summary {
   skipped: number;
   written: number;
   notes: string[];
+  /** Shown instead of the counts above, for tools where those would mislead. */
+  counts?: [label: string, rows: number][];
 }
 
 export interface ExportResult {
@@ -39,10 +55,10 @@ export interface ExportRequest<Options> {
 
 /**
  * One tool. `analyze` reads the whole file once; `preview` is instant and runs on every
- * settings change; `run` writes the output.
+ * settings change; `run` writes the output. Tools for several files read them from `files`.
  */
 export interface Tool<State, Report, Options, Preview> {
-  analyze(blob: Blob, read: ReadOptions, ctx: Context): Promise<{ state: State; report: Report }>;
+  analyze(blob: Blob, read: AnalyzeOptions, ctx: Context, files?: File[]): Promise<{ state: State; report: Report }>;
   preview(state: State, options: Options): Preview;
-  run(blob: Blob, state: State, request: ExportRequest<Options>, ctx: Context): Promise<ExportResult>;
+  run(blob: Blob, state: State, request: ExportRequest<Options>, ctx: Context, files?: File[]): Promise<ExportResult>;
 }

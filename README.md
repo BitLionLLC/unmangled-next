@@ -3,8 +3,8 @@
 Fix broken data files in the browser, without uploading them. "Unmangled" is a placeholder name; change it in
 [`src/config/site.ts`](src/config/site.ts).
 
-**Status:** build steps 1, 2, and 4 are done (shared file handling; tools 1, 2, and 5; payments and licenses). The other
-12 tools, batch files, and saved recipes are not built yet.
+**Status:** build steps 1 to 5 are done (shared file handling, tools 1 to 9, payments and licenses). Tools 10 to 15
+(JSON, XML, Base64, and EDI), batch files, and saved recipes are not built yet.
 
 ## Setup
 
@@ -63,7 +63,10 @@ Everything runs in test mode. Live keys are refused unless `STRIPE_ALLOW_LIVE=1`
 5. Set `NEXT_PUBLIC_CHECKOUT=1` and restart `npm run dev`. Pay with Stripe's test card, 4242 4242 4242 4242.
 6. For the "Manage subscription" button, save the customer portal settings once in the Stripe dashboard, with canceling turned on.
 
-You don't need to create products. Prices come from `src/config/site.ts`. A price change applies to new purchases only.
+Checkout uses the prices set up in Stripe, so the name, description, and image on the payment page come from the Stripe
+dashboard. The price IDs, test and live, are in `src/server/prices.ts`; the key decides which pair is used. To change a
+price, create a new one in Stripe, then update its ID there and the amount in `src/config/site.ts`. If the two amounts differ,
+checkout refuses to start and the server log says why. A price change applies to new purchases only.
 
 How it works:
 
@@ -73,20 +76,36 @@ How it works:
 - After a failed renewal, Pro works for 3 more days while Stripe retries the card.
 - A full refund ends access. A partial refund doesn't. Refunding Pro doesn't cancel the subscription, so cancel it too.
 
+## Convex
+
+Convex stores licenses and nothing else: what was bought, when it ends, the Stripe IDs, and a hash of each license key.
+Files, file names, email addresses, and card details never go there. The tables are in `convex/schema.ts`.
+
+1. Run `npx convex dev --once`. It adds the deployment's address to `.env.local`.
+2. Make a secret with `openssl rand -base64 36`. Add it to `.env.local` as `CONVEX_SERVER_SECRET`.
+3. Set the same value on Convex with `npx convex env set CONVEX_SERVER_SECRET`, which asks for it.
+4. After changing anything in `convex/`, run `npx convex dev --once` again, or keep `npx convex dev` running.
+
+Convex functions have public addresses, so every function in `convex/licenses.ts` checks that secret. Only
+`src/server/store.ts` calls them. The browser never does, and the security policy would block it. Test and live
+purchases are kept apart. The tests don't need Convex: they use a mock of it, or a folder when `STORE_DIR` is set.
+
 ## Deploying to Netlify
 
 1. Connect the repository. `netlify.toml` has the build settings.
-2. Add the settings from `.env.example`, except `KV_DIR`. Licenses are kept in Netlify Blobs, which needs no setup.
-3. In Stripe, add a webhook for `https://<your domain>/api/stripe-webhook` with the events listed as `webhookEvents` in `src/server/entitlements.ts`. Use its signing secret as `STRIPE_WEBHOOK_SECRET`.
-4. Set `NEXT_PUBLIC_SITE_URL` to the same address as the primary domain in Netlify, with or without `www`.
-5. After the first deploy, confirm the worker's network block. This must print `connect-src 'none'`:
+2. In the Convex dashboard, create the project's production deployment. In its settings, add a new `CONVEX_SERVER_SECRET` (`openssl rand -base64 36`), then generate a production deploy key.
+3. In Netlify, add the settings from `.env.example`. Use the production deployment's address and the same `CONVEX_SERVER_SECRET`. Add the deploy key as `CONVEX_DEPLOY_KEY`, for the Production context only.
+4. In Stripe, add a webhook for `https://<your domain>/api/stripe-webhook` with the events listed as `webhookEvents` in `src/server/entitlements.ts`. Use its signing secret as `STRIPE_WEBHOOK_SECRET`.
+5. Set `NEXT_PUBLIC_SITE_URL` to the same address as the primary domain in Netlify, with or without `www`.
+6. After the first deploy, confirm the worker's network block. This must print `connect-src 'none'`:
 
 ```bash
 curl -s https://<your domain>/ | grep -o '/_next/static/[^"]*\.js' | head -1 | xargs -I{} curl -sI https://<your domain>{} | grep -io "connect-src 'none'"
 ```
 
 Leave Netlify's own analytics, snippet injection, and deploy preview toolbar off. The security policy blocks them, and
-they would break the "no trackers" promise. Deploy previews share license data with the main site in the same Stripe mode.
+they would break the "no trackers" promise. Deploy previews use whichever Convex
+deployment their `CONVEX_URL` names, so give them the development one.
 
 ## Layout
 
@@ -95,6 +114,7 @@ src/lib/csv/      reading, encodings, separators, writing (no UI)
 src/lib/tools/    one module per tool: analyze, preview, run (no UI)
 src/lib/worker/   the worker and its client
 src/server/       Stripe, licenses, and storage
+convex/           license tables and the functions that read and write them
 src/app/api/      small endpoints that use src/server
 netlify/functions/api.mts   serves those endpoints in production
 src/components/tool/   shared interface, plus one small file per tool
@@ -111,6 +131,22 @@ tests/fixtures.ts test files, built in code so line endings and encodings stay e
 5. Add the page in `src/app/<slug>/page.tsx` using `ToolPage`.
 6. Add fixtures and tests: normal, broken, empty, and large. Add the page to the lists in `tests/e2e/pages.spec.ts` and `privacy.spec.ts`.
 
+A tool that needs several files sets `several` in its interface and reads them from the last argument of `analyze` and
+`run`. Its report lists the facts of each file in `each`. See `merge.ts` and `compare.ts`.
+
+## Shopify rules
+
+`src/lib/tools/shopify-rules.ts` holds the rules, the addresses of the Shopify pages they come from, and the date they
+were last read (2026-12-24). To update them, read those pages again, then change the rules, the date there, and the date
+on the tool's page. Where the pages disagree, the checker says "check" instead of "problem":
+
+- a blank price (one page gives a default of 0.00, another lists it as an error)
+- image links that start with `http://`
+- the exact headings (one page still shows the older names, and the new names also work)
+
+Corrected product files don't get apostrophes in front of formula-like cells unless the visitor asks, because those would
+show up in the store.
+
 ## Why there is a custom CSV reader
 
 `csv-parse` took 9 seconds on a 16 MB file. PapaParse is fast, but a single missing quote makes it swallow the
@@ -119,7 +155,11 @@ reports line numbers. PapaParse is still used in the tests: the two must agree o
 
 ## Known limits
 
-- One file at a time. Batch files aren't built yet, so the offers don't mention them.
+- Only merging and comparing take several files. Batch files aren't built yet, so the offers don't mention them.
+- Merging takes up to 50 files. Comparing holds a fingerprint of every cell in memory and stops at 80 million cells.
+- Older encodings are guessed from the text, and the visitor is asked to check. Garbled text is repaired only for UTF-8 read as Windows-1252.
+- Month names are read in English only.
+- The Shopify checker has no rules for metafields, Google Shopping columns, or columns from other apps.
 - Files over 500 MB, or too big for the browser's storage, aren't saved during checkout. Those buyers pay in a new tab.
 - There is no rate limit on the checkout endpoint.
 - Lost license keys can't be recovered, because only a hash is stored. The receipt page can make up to 5 keys per purchase.

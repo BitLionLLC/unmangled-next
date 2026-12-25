@@ -37,7 +37,7 @@ export default defineConfig({
         STRIPE_WEBHOOK_SECRET: "whsec_test_only",
         STRIPE_STUB_PORT: String(stripePort),
         LICENSE_SECRET: "only-for-tests-only-for-tests-only-for-tests",
-        KV_DIR: mkdtempSync(join(tmpdir(), "licenses-")),
+        STORE_DIR: mkdtempSync(join(tmpdir(), "licenses-")),
       },
       timeout: 120_000,
       reuseExistingServer: false,

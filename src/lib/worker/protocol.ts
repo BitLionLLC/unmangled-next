@@ -1,12 +1,10 @@
 import type { ToolId } from "@/config/tools";
-import type { ReadOptions } from "../csv/read";
-import type { OutputFile } from "../tools/types";
+import type { AnalyzeOptions, OutputFile } from "../tools/types";
 
-/** Read options plus any extra a single tool needs before it can analyze. */
-export type AnalyzeOptions = ReadOptions & { expected?: number };
+export type { AnalyzeOptions };
 
 export type Request =
-  | { op: "analyze"; tool: ToolId; file: Blob; read: AnalyzeOptions }
+  | { op: "analyze"; tool: ToolId; files: File[]; read: AnalyzeOptions }
   | { op: "preview"; tool: ToolId; options: unknown }
   | { op: "run"; tool: ToolId; options: unknown; fileName: string; maxRows: number }
   | { op: "zip"; files: OutputFile[]; summary: string };

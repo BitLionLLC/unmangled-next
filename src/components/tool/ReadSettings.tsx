@@ -1,10 +1,9 @@
 "use client";
 
-import type { Delimiter } from "@/lib/csv/read";
+import type { Delimiter, ReadOptions } from "@/lib/csv/read";
 import type { Encoding } from "@/lib/csv/source";
 import { encodingNames } from "@/lib/tools/shared";
 import type { FileFacts } from "@/lib/tools/types";
-import type { AnalyzeOptions } from "@/lib/worker/protocol";
 
 const delimiterNames: Record<Delimiter, string> = { ",": "Comma", ";": "Semicolon", "\t": "Tab", "|": "Pipe" };
 
@@ -14,8 +13,8 @@ export function ReadSettings({
   onChange,
 }: {
   facts: FileFacts;
-  read: AnalyzeOptions;
-  onChange(read: AnalyzeOptions): void;
+  read: ReadOptions;
+  onChange(read: ReadOptions): void;
 }) {
   return (
     <details className="mt-2">

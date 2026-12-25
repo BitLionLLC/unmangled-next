@@ -22,6 +22,9 @@ export const limits = {
   excelCellChars: 32_767,
   /** The workbook is assembled in memory, so very large ones could crash the tab. */
   xlsxCells: 4_000_000,
+  /** Cells a comparison can hold in memory, over both files. */
+  compareCells: 80_000_000,
+  mergeFiles: 50,
   splitFiles: 1_000,
   /** ZIP files without the ZIP64 extension stop at 4 GB; stay well clear. */
   zipBytes: 2_000_000_000,

@@ -13,7 +13,6 @@ const portFlag = process.argv.indexOf("--port");
 const port = portFlag > 0 ? Number(process.argv[portFlag + 1]) : 3000;
 if (!existsSync(out)) throw new Error("Nothing to serve. Run `npm run build` first.");
 if (existsSync(join(root, ".env.local"))) process.loadEnvFile(join(root, ".env.local")); // Never overrides what's already set.
-if (!process.env.NETLIFY) process.env.KV_DIR ??= join(root, ".data");
 
 export function headerRules(toml) {
   return toml.split("[[headers]]").slice(1).map((block) => ({

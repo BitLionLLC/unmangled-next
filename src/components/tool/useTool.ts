@@ -10,7 +10,7 @@ import { request, type Running, warmWorker } from "@/lib/worker/client";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
 
 export interface Loaded<Report, Options, Preview> {
-  file: File;
+  files: File[];
   read: AnalyzeOptions;
   report: Report;
   options: Options;
@@ -30,8 +30,12 @@ export interface Delivered {
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Your original file is untouched.";
 
-export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: (report: Report) => Options) {
+export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: (report: Report, previous?: Options) => Options, least = 1) {
   const [loaded, setLoaded] = useState<Loaded<Report, Options, Preview> | null>(null);
+  /** Files waiting for others to join them, in tools that need more than one. */
+  const [pending, setPending] = useState<File[]>([]);
+  /** The waiting file came from another tool, so it is newer than whatever joins it. */
+  const [passedOn, setPassedOn] = useState(false);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
@@ -39,6 +43,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   const running = useRef<Running<unknown> | null>(null);
   const urls = useRef<string[]>([]);
   const optionsRef = useRef<Options | null>(null);
+  const turn = useRef(0);
 
   const dropResults = useCallback(() => {
     urls.current.forEach((url) => URL.revokeObjectURL(url));
@@ -66,22 +71,28 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   }, []);
 
   const load = useCallback(
-    async (file: File, read: AnalyzeOptions = {}, saved?: Options) => {
+    async (files: File[], read: AnalyzeOptions = {}, start: { saved?: Options; previous?: Options; passedOn?: boolean } = {}) => {
+      const mine = ++turn.current;
       dropResults();
-      setRestored(saved !== undefined);
-      setLoaded(null);
-      const report = await track<Report>("reading", (progress) => request({ op: "analyze", tool, file, read }, progress));
-      if (!report) return;
-      const options = saved ?? initialOptions(report);
+      setRestored(start.saved !== undefined);
+      setPending(files);
+      setPassedOn(start.passedOn ?? false);
+      if (files.length < least) return setLoaded(null);
+      // Reading the same files another way keeps the screen in place while the work runs.
+      setLoaded((now) => (start.previous && now ? { ...now, read } : null));
+      const report = await track<Report>("reading", (progress) => request({ op: "analyze", tool, files, read }, progress));
+      if (mine !== turn.current) return;
+      if (!report) return setLoaded(null);
+      const options = start.saved ?? initialOptions(report, start.previous);
       optionsRef.current = options;
       try {
         const preview = await request<Preview>({ op: "preview", tool, options }).promise;
-        setLoaded({ file, read, report, options, preview });
+        if (mine === turn.current) setLoaded({ files, read, report, options, preview });
       } catch (e) {
         setError(messageOf(e));
       }
     },
-    [dropResults, initialOptions, tool, track],
+    [dropResults, initialOptions, least, tool, track],
   );
 
   const setOptions = useCallback(
@@ -108,7 +119,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
             op: "run",
             tool,
             options: now.options,
-            fileName: now.file.name,
+            fileName: now.files[0].name,
             maxRows,
           },
           progress,
@@ -143,9 +154,11 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   };
 
   const reset = useCallback(() => {
+    turn.current++;
     running.current?.cancel();
     dropResults();
     setLoaded(null);
+    setPending([]);
     setError(null);
   }, [dropResults]);
 
@@ -154,9 +167,9 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     let gone = false;
     const timer = setTimeout(() => {
       const file = takeHandOff(tool);
-      if (file) return void load(file);
+      if (file) return void load([file], {}, { passedOn: true });
       void loadWork(tool).then((work) => {
-        if (work && !gone) void load(work.file, work.read, work.options as Options);
+        if (work && !gone) void load(work.files, work.read, { saved: work.options as Options });
       });
     });
     return () => {
@@ -173,7 +186,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     return () => window.removeEventListener(CLEAR_EVENT, reset);
   }, [reset]);
 
-  return { restored, loaded, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
+  return { restored, loaded, pending, passedOn, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
 }
 
 function save({ url, name }: { url: string; name: string }) {

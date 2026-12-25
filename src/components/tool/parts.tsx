@@ -82,3 +82,59 @@ export function Check({
 export const ToolLink = ({ to, children }: { to: ToolId; children?: ReactNode }) => (
   <Link href={toolPath(to)}>{children ?? tools[to].short}</Link>
 );
+
+/** Checkboxes for picking columns by position. */
+export function ColumnChecks({
+  legend,
+  hint,
+  columns,
+  value,
+  onChange,
+  required = true,
+}: {
+  legend: string;
+  hint?: string;
+  columns: { index: number; name: string }[];
+  value: number[];
+  onChange(value: number[]): void;
+  /** Keeps at least one column checked. */
+  required?: boolean;
+}) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="mb-1 font-semibold">{legend}</legend>
+      {hint && <p className="mb-1 text-quiet">{hint}</p>}
+      <div className="flex max-h-64 flex-wrap gap-x-6 overflow-y-auto">
+        {columns.map(({ index, name }) => {
+          const checked = value.includes(index);
+          return (
+            <Check
+              key={index}
+              checked={checked}
+              onChange={(on) => {
+                const next = on ? [...value, index].sort((a, b) => a - b) : value.filter((i) => i !== index);
+                if (next.length || !required) onChange(next);
+              }}
+            >
+              <span className="break-all">{name}</span>
+            </Check>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/** The switch every tool with untrusted cells offers. */
+export function FormulaCheck({ rows, exact, onChange, hint }: { rows: string | null; exact: boolean; onChange(exact: boolean): void; hint?: string }) {
+  if (!rows) return null;
+  return (
+    <Check
+      checked={!exact}
+      onChange={(safe) => onChange(!safe)}
+      hint={hint ?? "Adds an apostrophe to cells that a spreadsheet could run as a formula. Turn this off for an exact copy."}
+    >
+      Make formulas safe in {rows}
+    </Check>
+  );
+}

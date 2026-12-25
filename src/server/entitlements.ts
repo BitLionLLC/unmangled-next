@@ -1,6 +1,6 @@
 import type Stripe from "stripe";
 import { site } from "@/config/site";
-import type { Kv } from "./kv";
+import type { Store } from "./store";
 
 export type Plan = "pass" | "pro";
 export type Status = "active" | "past_due" | "pending" | "ended" | "refunded";
@@ -27,37 +27,31 @@ const idOf = (value: string | { id: string } | null | undefined) =>
 export const isAllowed = (e: Entitlement, now = Date.now()) =>
   (e.status === "active" || e.status === "past_due") && e.until > now;
 
-/**
+/*
  * Every change is handled the same way: ask Stripe for the current state and store that.
  * Repeated, late, or out-of-order webhooks therefore all end at the same correct answer.
  */
-async function save(kv: Kv, fresh: Omit<Entitlement, "keys">): Promise<Entitlement> {
-  const old = await kv.get<Entitlement>(`ent/${fresh.ref}`);
-  const next = { ...fresh, keys: old?.keys ?? 0 };
-  await kv.set(`ent/${fresh.ref}`, next);
-  return next;
-}
 
 /** Returns null when the checkout isn't one of ours. */
-export async function syncCheckout(stripe: Stripe, kv: Kv, sessionId: string): Promise<Entitlement | null> {
+export async function syncCheckout(stripe: Stripe, store: Store, sessionId: string): Promise<Entitlement | null> {
   const session = await stripe.checkout.sessions.retrieve(sessionId, { expand: ["payment_intent.latest_charge"] });
   if (session.metadata?.app !== APP_TAG) return null;
   if (session.mode === "subscription") {
     const subscription = idOf(session.subscription);
-    if (subscription) return syncSubscription(stripe, kv, subscription);
+    if (subscription) return syncSubscription(stripe, store, subscription);
     return { plan: "pro", ref: session.id, customer: null, status: "pending", until: 0, keys: 0 };
   }
   const base = { plan: "pass" as const, ref: session.id, customer: idOf(session.customer) };
-  if (session.payment_status !== "paid") return save(kv, { ...base, status: "pending", until: 0 });
+  if (session.payment_status !== "paid") return store.savePurchase({ ...base, status: "pending", until: 0 });
   const payment = session.payment_intent as Stripe.PaymentIntent | null;
   const charge = payment?.latest_charge as Stripe.Charge | null | undefined;
-  if (charge?.refunded) return save(kv, { ...base, status: "refunded", until: 0 });
+  if (charge?.refunded) return store.savePurchase({ ...base, status: "refunded", until: 0 });
   // The 24 hours start when the payment went through, not when the page was opened.
   const until = (charge?.created ?? session.created) * 1000 + site.pass.hours * HOUR;
-  return save(kv, { ...base, status: "active", until });
+  return store.savePurchase({ ...base, status: "active", until });
 }
 
-export async function syncSubscription(stripe: Stripe, kv: Kv, id: string): Promise<Entitlement | null> {
+export async function syncSubscription(stripe: Stripe, store: Store, id: string): Promise<Entitlement | null> {
   const subscription = await stripe.subscriptions.retrieve(id);
   if (subscription.metadata?.app !== APP_TAG) return null;
   const base = { plan: "pro" as const, ref: subscription.id, customer: idOf(subscription.customer) };
@@ -66,18 +60,18 @@ export async function syncSubscription(stripe: Stripe, kv: Kv, id: string): Prom
     case "active":
     case "trialing": {
       const invoice = idOf(subscription.latest_invoice);
-      if (invoice && (await invoiceRefunded(stripe, invoice))) return save(kv, { ...base, status: "refunded", until: 0 });
+      if (invoice && (await invoiceRefunded(stripe, invoice))) return store.savePurchase({ ...base, status: "refunded", until: 0 });
       // Stripe can take an hour or so to charge a renewal, so allow a day unless it's ending.
       const ending = subscription.cancel_at_period_end || subscription.cancel_at !== null;
       const until = item.current_period_end * 1000 + (ending ? 0 : DAY);
-      return save(kv, { ...base, status: "active", until });
+      return store.savePurchase({ ...base, status: "active", until });
     }
     case "past_due":
-      return save(kv, { ...base, status: "past_due", until: item.current_period_start * 1000 + site.pro.graceDays * DAY });
+      return store.savePurchase({ ...base, status: "past_due", until: item.current_period_start * 1000 + site.pro.graceDays * DAY });
     case "incomplete":
-      return save(kv, { ...base, status: "pending", until: 0 });
+      return store.savePurchase({ ...base, status: "pending", until: 0 });
     default:
-      return save(kv, { ...base, status: "ended", until: 0 });
+      return store.savePurchase({ ...base, status: "ended", until: 0 });
   }
 }
 
@@ -93,21 +87,21 @@ async function invoiceRefunded(stripe: Stripe, invoice: string): Promise<boolean
   return false;
 }
 
-async function syncPayment(stripe: Stripe, kv: Kv, paymentIntent: string) {
+async function syncPayment(stripe: Stripe, store: Store, paymentIntent: string) {
   const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntent, limit: 1 });
-  if (sessions.data[0]) return void (await syncCheckout(stripe, kv, sessions.data[0].id));
+  if (sessions.data[0]) return void (await syncCheckout(stripe, store, sessions.data[0].id));
   const payments = await stripe.invoicePayments.list({
     payment: { type: "payment_intent", payment_intent: paymentIntent },
     limit: 1,
   });
   const invoiceId = idOf(payments.data[0]?.invoice);
   if (!invoiceId) return;
-  await syncInvoice(stripe, kv, await stripe.invoices.retrieve(invoiceId));
+  await syncInvoice(stripe, store, await stripe.invoices.retrieve(invoiceId));
 }
 
-async function syncInvoice(stripe: Stripe, kv: Kv, invoice: Stripe.Invoice) {
+async function syncInvoice(stripe: Stripe, store: Store, invoice: Stripe.Invoice) {
   const subscription = idOf(invoice.parent?.subscription_details?.subscription);
-  if (subscription) await syncSubscription(stripe, kv, subscription);
+  if (subscription) await syncSubscription(stripe, store, subscription);
 }
 
 /** Subscribe the Stripe webhook to exactly these. */
@@ -122,32 +116,31 @@ export const webhookEvents = [
   "charge.refunded",
 ] as const;
 
-export async function handleEvent(stripe: Stripe, kv: Kv, event: Stripe.Event): Promise<"done" | "duplicate"> {
-  const marker = `event/${event.id}`;
-  if (await kv.get(marker)) return "duplicate";
+export async function handleEvent(stripe: Stripe, store: Store, event: Stripe.Event): Promise<"done" | "duplicate"> {
+  if (await store.hasEvent(event.id)) return "duplicate";
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.async_payment_failed":
-      await syncCheckout(stripe, kv, event.data.object.id);
+      await syncCheckout(stripe, store, event.data.object.id);
       break;
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-      await syncSubscription(stripe, kv, event.data.object.id);
+      await syncSubscription(stripe, store, event.data.object.id);
       break;
     case "invoice.paid":
     case "invoice.payment_failed":
-      await syncInvoice(stripe, kv, event.data.object);
+      await syncInvoice(stripe, store, event.data.object);
       break;
     case "charge.refunded": {
       const payment = idOf(event.data.object.payment_intent);
-      if (payment) await syncPayment(stripe, kv, payment);
+      if (payment) await syncPayment(stripe, store, payment);
       break;
     }
     default:
       break;
   }
   // Marked only after success, so an event that failed is handled again when Stripe retries.
-  await kv.set(marker, { at: Date.now() });
+  await store.addEvent(event.id);
   return "done";
 }

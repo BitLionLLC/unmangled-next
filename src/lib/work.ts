@@ -8,7 +8,7 @@ import type { AnalyzeOptions } from "./worker/protocol";
  */
 export interface SavedWork {
   tool: ToolId;
-  file: File;
+  files: File[];
   read: AnalyzeOptions;
   options: unknown;
 }
@@ -51,11 +51,14 @@ function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
   });
 }
 
+export const workSize = (work: SavedWork) => work.files.reduce((sum, file) => sum + file.size, 0);
+
 /** Throws TooLargeToSave when the browser can't hold the file. */
 export async function saveWork(work: SavedWork): Promise<void> {
-  if (work.file.size > limits.savedWorkBytes) throw new TooLargeToSave();
+  const size = workSize(work);
+  if (size > limits.savedWorkBytes) throw new TooLargeToSave();
   const space = await navigator.storage?.estimate?.().catch(() => null);
-  if (space?.quota && space.quota - (space.usage ?? 0) < work.file.size * 1.2) throw new TooLargeToSave();
+  if (space?.quota && space.quota - (space.usage ?? 0) < size * 1.2) throw new TooLargeToSave();
   try {
     // The note goes first: if the tab dies between the two, cleanup still knows to look.
     localStorage.setItem(NOTE, JSON.stringify({ tool: work.tool, at: Date.now() }));
@@ -75,7 +78,8 @@ export const savedTool = (): ToolId | null => {
 export async function loadWork(tool: ToolId): Promise<SavedWork | null> {
   if (savedTool() !== tool) return null;
   try {
-    return (await withStore<SavedWork | undefined>("readonly", (store) => store.get("current"))) ?? null;
+    const work = await withStore<SavedWork | undefined>("readonly", (store) => store.get("current"));
+    return work?.files?.length ? work : null;
   } catch {
     return null;
   }

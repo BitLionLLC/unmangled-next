@@ -1,6 +1,9 @@
 import { CancelledError, UserError } from "../errors";
+import { accentedLines, guessLegacy } from "./legacy";
 
-export type Encoding = "utf-8" | "utf-16le" | "utf-16be" | "windows-1252";
+export type Encoding =
+  | "utf-8" | "utf-16le" | "utf-16be" | "windows-1252" | "windows-1250" | "windows-1251" | "windows-1253"
+  | "windows-1254" | "macintosh" | "shift_jis" | "gb18030" | "big5" | "euc-kr";
 
 export interface Context {
   isCancelled(): boolean;
@@ -72,6 +75,6 @@ export async function detectEncoding(blob: Blob, ctx: Context = quietContext): P
     return { encoding: "utf-8", hasBom: false, guessed: false };
   } catch (error) {
     if (error instanceof CancelledError) throw error;
-    return { encoding: "windows-1252", hasBom: false, guessed: true };
+    return { encoding: guessLegacy(await accentedLines(blob, ctx)), hasBom: false, guessed: true };
   }
 }

@@ -1,13 +1,15 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as plain } from "@playwright/test";
+import { toolList, toolPath } from "@/config/tools";
 import { diagnosis, expect, openTool, test } from "./guard";
 
-const tools = ["/csv-too-large-to-open", "/excel-removed-leading-zeros", "/csv-rows-wrong-number-of-columns"];
+const tools = toolList.map(({ id }) => toolPath(id));
 const pages = ["/", ...tools, "/pricing", "/privacy"];
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 for (const colorScheme of ["light", "dark"] as const)
   test(`meets automated WCAG 2.2 AA checks in ${colorScheme} mode`, async ({ page }) => {
+    test.setTimeout(180_000);
     await page.emulateMedia({ colorScheme });
     const check = async (label: string) => {
       const { violations } = await new AxeBuilder({ page }).withTags(TAGS).analyze();
@@ -22,6 +24,8 @@ for (const colorScheme of ["light", "dark"] as const)
       await page.getByRole("button", { name: "Try sample data" }).click();
       await expect(diagnosis(page)).toBeVisible();
       await check(`${path} with a file`);
+      // The dates tool waits for an answer before it offers a download.
+      if (path === toolPath("dates")) await page.getByLabel(/^Day first/).check();
       await page.getByRole("button", { name: /^Download all/ }).click();
       await expect(page.getByTestId("summary")).toBeVisible();
       await check(`${path} after download`);

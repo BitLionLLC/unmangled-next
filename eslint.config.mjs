@@ -4,7 +4,7 @@ import ts from "eslint-config-next/typescript";
 const config = [
   ...next,
   ...ts,
-  { ignores: [".next/**", "out/**", ".netlify/**", "next-env.d.ts", "playwright-report/**", "test-results/**"] },
+  { ignores: [".next/**", "out/**", ".netlify/**", "convex/_generated/**", "next-env.d.ts", "playwright-report/**", "test-results/**"] },
   {
     // Privacy rule: nothing about a visitor's file may reach a log.
     files: ["src/**/*.{ts,tsx}"],

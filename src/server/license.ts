@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { type Entitlement, isAllowed, type Plan } from "./entitlements";
-import type { Kv } from "./kv";
+import type { Store } from "./store";
 
 const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // No I, L, O, or U, which are easy to misread.
 const DAY = 24 * 3_600_000;
@@ -53,18 +53,13 @@ export function readToken(token: string, secret: string, now = Date.now()): Toke
  * Makes a key for a purchase. Only its hash is stored, so it can't be shown again; opening
  * the same receipt page elsewhere makes another key, up to a small limit.
  */
-export async function issueKey(kv: Kv, entitlement: Entitlement): Promise<string | null> {
-  if (entitlement.keys >= MAX_KEYS) return null;
+export async function issueKey(store: Store, entitlement: Entitlement): Promise<string | null> {
   const key = newKey();
-  await kv.set(`key/${hashOf(key)}`, { ref: entitlement.ref });
-  await kv.set(`ent/${entitlement.ref}`, { ...entitlement, keys: entitlement.keys + 1 });
-  return key;
+  return (await store.addKey(entitlement.ref, hashOf(key), MAX_KEYS)) ? key : null;
 }
 
-export async function findByKey(kv: Kv, input: string): Promise<Entitlement | null> {
-  if (!normalizeKey(input)) return null;
-  const record = await kv.get<{ ref: string }>(`key/${hashOf(input)}`);
-  return record && kv.get<Entitlement>(`ent/${record.ref}`);
+export async function findByKey(store: Store, input: string): Promise<Entitlement | null> {
+  return normalizeKey(input) ? store.findByKey(hashOf(input)) : null;
 }
 
 /** Why a purchase doesn't unlock anything right now, or null if it does. */

@@ -4,7 +4,7 @@ import { type ReactNode, useState } from "react";
 import { site } from "@/config/site";
 import { call } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
-import { type SavedWork, saveWork, TooLargeToSave } from "@/lib/work";
+import { type SavedWork, saveWork, TooLargeToSave, workSize } from "@/lib/work";
 
 const open = async (plan: "pass" | "pro", from: string) =>
   (await call<{ url: string }>({ path: "checkout", body: { plan, from } })).url;
@@ -57,7 +57,7 @@ export function BuyButton({
     return (
       <div role="alert" className="max-w-[60ch] border-l-4 border-care bg-care-bg px-4 py-3 text-care">
         <p>
-          <strong>Keep this tab open.</strong> Your file ({formatBytes(work.file.size)}) is too large to save in this
+          <strong>Keep this tab open.</strong> Your work ({formatBytes(workSize(work))}) is too large to save in this
           browser during checkout. Pay in a new tab, then come back here. The download unlocks by itself.
         </p>
         <a href={newTab} target="_blank" rel="noopener noreferrer" className="btn btn-main mt-3">

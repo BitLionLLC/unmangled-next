@@ -51,6 +51,26 @@ export const fixtures = {
       "",
     ].join("\n"),
   ),
+  /** UTF-8 read as Windows-1252 and saved: once, twice, with a lost letter, and untouched. */
+  garbled: utf8("id,name,note\n1,ZoÃ«,Itâ€™s fine\n2,JosÃƒÂ©,twice\n3,S\ufffdren,lost\n4,Ada,plain\n5,Łukasz,already right\n"),
+  cyrillic1251: Uint8Array.from([...latin1("id,name\n1,"), 0xcf, 0xf0, 0xe8, 0xe2, 0xe5, 0xf2, 0x20, 0xec, 0xe8, 0xf0, 0x0a]),
+  shiftJis: Uint8Array.from([...latin1("id,name\n1,"), 0x83, 0x65, 0x83, 0x58, 0x83, 0x67, 0x0a]), // テスト
+  repeated: utf8("id,email,phone\n1,ada@example.com,\n2,sam@example.com,555\n1,ada@example.com,\n3,ADA@example.com ,777\n4,,1\n5,,2\n"),
+  mixedDates: utf8(
+    'id,ordered\n1,2026-01-14\n2,25/01/2026\n3,03/04/2026\n4,"May 4, 2026"\n5,30/02/2026\n6,05.06.99\n7,06/06/2026\n8,2026-02-03T10:15:00Z\n9,soon\n10,\n11,46115\n',
+  ),
+  products: utf8(
+    [
+      "Title,URL handle,SKU,Option1 name,Option1 value,Price,Status,Inventory tracker,Continue selling when out of stock,Fulfillment service,Product image URL",
+      "Canvas Tote,canvas tote,T-1,Color,Natural,$24.00,active,shopify,,,https://example.com/a.jpg", // 2
+      ",canvas tote,T-2,,Black,24.00,,shopify,deny,manual,https://example.com/b_small.jpg", // 3
+      ",canvas tote,T-3,,Black,24.00,,,,,", // 4: repeated variant
+      'Wool Blanket,wool-blanket,B-1,Title,Default Title,"1,299",,,,,ftp://example.com/c.jpg', // 5
+      ",no-title,N-1,Title,Default Title,5.00,,,,,", // 6
+      "Mug,mug,M-1,Title,Default Title,14.50,active,shopify,deny,manual,https://example.com/m.jpg", // 7: fine
+      "",
+    ].join("\n"),
+  ),
 } satisfies Record<string, Uint8Array>;
 
 export const blobOf = (bytes: Uint8Array | string) => new Blob([bytes as BlobPart]);

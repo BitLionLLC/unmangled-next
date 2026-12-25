@@ -91,6 +91,13 @@ export async function drop(page: Page, name: string, content: string | Uint8Arra
   await page.getByLabel("Choose a CSV file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(content) });
 }
 
+/** Chooses several files at once, in a tool that takes more than one. */
+export async function dropAll(page: Page, files: Record<string, string>) {
+  await page.getByLabel("Choose CSV files").setInputFiles(
+    Object.entries(files).map(([name, content]) => ({ name, mimeType: "text/csv", buffer: Buffer.from(content) })),
+  );
+}
+
 /** The page is usable once its worker is running. */
 export async function openTool(page: Page, path: string) {
   await page.goto(path);

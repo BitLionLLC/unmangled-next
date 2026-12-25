@@ -1,4 +1,5 @@
 import { type BrowserContext, test as plain } from "@playwright/test";
+import { toolList, toolPath } from "@/config/tools";
 import { CANARY, containsFileData, drop, diagnosis, expect, openTool, test, watch } from "./guard";
 
 const PATH = "/csv-too-large-to-open";
@@ -35,7 +36,7 @@ test("the worker that reads files can't reach the network, not even this site", 
 });
 
 plain("every page has a strict policy with no unsafe scripts", async ({ request }) => {
-  for (const path of ["/", PATH, "/excel-removed-leading-zeros", "/csv-rows-wrong-number-of-columns", "/pricing", "/checkout/done", "/privacy", "/no-such-page"]) {
+  for (const path of ["/", ...toolList.map(({ id }) => toolPath(id)), "/pricing", "/checkout/done", "/privacy", "/no-such-page"]) {
     const response = await request.get(path);
     const header = response.headers()["content-security-policy"];
     expect(header).toContain("default-src 'none'");

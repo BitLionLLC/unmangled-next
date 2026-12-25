@@ -9,6 +9,7 @@ import { POST as checkout } from "@/app/api/checkout/route.api";
 import { POST as portal } from "@/app/api/portal/route.api";
 import { POST as webhook } from "@/app/api/stripe-webhook/route.api";
 import { newKey, normalizeKey, readToken } from "@/server/license";
+import { priceId } from "@/server/prices";
 import { FakeStripe } from "../fake-stripe";
 
 const HOUR = 3_600_000;
@@ -24,7 +25,7 @@ beforeEach(async () => {
   vi.useRealTimers();
   for (const [name, value] of Object.entries({
     STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test_only", STRIPE_STUB_PORT: String(fake.port),
-    LICENSE_SECRET: "a-test-secret-that-is-long-enough-to-use", KV_DIR: dir,
+    LICENSE_SECRET: "a-test-secret-that-is-long-enough-to-use", STORE_DIR: dir,
   })) vi.stubEnv(name, value);
 });
 
@@ -52,14 +53,29 @@ async function buy(plan: "pass" | "pro") {
 const at = (time: number) => vi.useFakeTimers({ now: time, toFake: ["Date"] });
 
 describe("checkout", () => {
-  it("charges the configured prices and only monthly for Pro", async () => {
+  it("refuses to sell at a different price than the site shows", async () => {
+    const id = priceId("pass", true);
+    fake.prices[id] = 1900;
+    const { status, body } = await post(checkout, { plan: "pass", from: "/pricing" });
+    fake.prices[id] = 900;
+    expect(status).toBe(503);
+    expect(body.url).toBeUndefined();
+  });
+
+  it("keeps test and live prices apart", () => {
+    const ids = [true, false].flatMap((test) => (["pass", "pro"] as const).map((plan) => priceId(plan, test)));
+    expect(new Set(ids).size).toBe(4);
+  });
+
+  it("uses the Stripe prices, and a subscription only for Pro", async () => {
     const pass = (await buy("pass")).session;
     expect(pass.mode).toBe("payment");
-    expect(pass.line_items_sent[0].price_data).toMatchObject({ unit_amount: "900", currency: "usd" });
-    expect(pass.line_items_sent[0].price_data.recurring).toBeUndefined();
+    expect(pass.line_items_sent[0]).toEqual({ quantity: "1", price: "price_1UqP6cKTiWhpJMC5Fd2vqtsv" });
+    expect(pass.amount_subtotal).toBe(900);
     const pro = (await buy("pro")).session;
     expect(pro.mode).toBe("subscription");
-    expect(pro.line_items_sent[0].price_data).toMatchObject({ unit_amount: "1500", recurring: { interval: "month" } });
+    expect(pro.line_items_sent[0].price).toBe("price_1UqP7DKTiWhpJMC5HmILIwp3");
+    expect(pro.amount_subtotal).toBe(1500);
   });
 
   it("accepts nothing but the expected fields", async () => {

@@ -88,7 +88,7 @@
   .article p { @apply my-3; }
   .article ul { @apply my-3 list-disc space-y-1.5 pl-6; }
   .article ol { @apply my-3 list-decimal space-y-1.5 pl-6; }
-  .article code { @apply rounded-xs bg-sheet px-1 font-mono text-[0.95em]; }
+  .article code { @apply rounded-xs break-words bg-sheet px-1 font-mono text-[0.95em]; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .drop { transition: border-color 0.15s, background-color 0.15s; }

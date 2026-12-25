@@ -14,6 +14,12 @@ export const licenseSecret = () => {
   if (secret.length < 32) throw new SetupError("LICENSE_SECRET must be at least 32 characters");
   return secret;
 };
+export function convexSettings() {
+  // `npx convex dev` saves the address under the second name.
+  const url = process.env.CONVEX_URL || process.env.NEXT_PUBLIC_CONVEX_URL;
+  if (!url) throw new SetupError("CONVEX_URL is not set");
+  return { url, secret: need("CONVEX_SERVER_SECRET") };
+}
 export const webhookSecret = () => need("STRIPE_WEBHOOK_SECRET");
 
 function stripeKey() {

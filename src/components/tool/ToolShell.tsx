@@ -7,13 +7,14 @@ import { limits, site } from "@/config/site";
 import { type ToolId, toolPath, tools } from "@/config/tools";
 import { baseName, formatBytes, formatCount, plural } from "@/lib/format";
 import { handOff } from "@/lib/handoff";
-import type { FileFacts } from "@/lib/tools/types";
+import type { FileFacts, Summary } from "@/lib/tools/types";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
+import type { ReadOptions } from "@/lib/csv/read";
 import { useLicense } from "@/lib/license";
 import type { SavedWork } from "@/lib/work";
 import { BuyButton } from "../license/BuyButton";
 import { when } from "../license/LicensePanel";
-import { DropZone } from "./DropZone";
+import { AddFile, DropZone, type Several } from "./DropZone";
 import { ReadSettings } from "./ReadSettings";
 import { type Delivered, type Loaded, useTool } from "./useTool";
 
@@ -22,15 +23,25 @@ export interface Finding {
   text: ReactNode;
 }
 
-export interface ToolUi<Report extends { facts: FileFacts }, Options, Preview> {
+/** What every report holds. Tools for several files add the facts of each one. */
+export interface Reported {
+  facts: FileFacts;
+  each?: FileFacts[];
+}
+
+export interface ToolUi<Report extends Reported, Options, Preview> {
   id: ToolId;
-  sample(): File;
-  initialOptions(report: Report): Options;
+  sample(): File | File[];
+  /** Set by tools that work on more than one file. */
+  several?: Several;
+  /** `previous` holds the choices made before the same file was read another way. */
+  initialOptions(report: Report, previous?: Options): Options;
   /** The one-sentence diagnosis. */
   headline(report: Report): string;
   findings(report: Report): Finding[];
+  settingsTitle?: string;
   Settings(props: SettingsProps<Report, Options, Preview>): ReactNode;
-  Preview(props: { report: Report; options: Options; preview: Preview }): ReactNode;
+  Preview(props: { report: Report; options: Options; preview: Preview; setOptions(options: Options): void; names: string[] }): ReactNode;
   /** Reason the download isn't possible yet, if any. */
   blocked(report: Report, preview: Preview): string | null;
   /** Rows the full download would contain. */
@@ -45,6 +56,10 @@ export interface SettingsProps<Report, Options, Preview> {
   report: Report;
   options: Options;
   preview: Preview;
+  /** File names, in order. */
+  names: string[];
+  /** How the files are being read, including a change that is still running. */
+  read: AnalyzeOptions;
   setOptions(options: Options): void;
   reread(read: AnalyzeOptions): void;
 }
@@ -56,26 +71,28 @@ const toneStyle = {
 };
 const toneLabel = { problem: "Problem", care: "Check", ok: "Good" };
 
-export function ToolShell<Report extends { facts: FileFacts }, Options, Preview>({
+export function ToolShell<Report extends Reported, Options, Preview>({
   ui,
 }: {
   ui: ToolUi<Report, Options, Preview>;
 }) {
-  const tool = useTool<Report, Options, Preview>(ui.id, ui.initialOptions);
+  const tool = useTool<Report, Options, Preview>(ui.id, ui.initialOptions, ui.several?.least);
   const { loaded, busy, error, delivered, restored } = tool;
   const license = useLicense();
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
-  const file = loaded?.file;
+  const files = loaded?.files;
+  const names = files?.map((f) => f.name) ?? [];
+  const reread = (read: AnalyzeOptions) => loaded && void tool.load(loaded.files, { ...loaded.read, ...read }, { previous: loaded.options });
 
   // Move keyboard and screen reader users to what just appeared.
-  useEffect(() => heading.current?.focus(), [file]);
+  useEffect(() => heading.current?.focus(), [files]);
   useEffect(() => done.current?.focus(), [delivered]);
 
   return (
     <div className="rounded-lg border border-edge bg-sheet" data-testid="tool">
       <p className="sr-only" role="status">
-        {busy ? busyText[busy.what] : delivered ? "Your download is ready." : loaded ? "Finished checking the file." : ""}
+        {busy ? busyText[busy.what] : delivered ? "Your download is ready." : loaded ? "Finished checking." : ""}
       </p>
       {error && (
         <div role="alert" className="m-4 rounded-md border border-was bg-was-bg p-4 text-was sm:m-6">
@@ -95,19 +112,30 @@ export function ToolShell<Report extends { facts: FileFacts }, Options, Preview>
           </button>
         </div>
       )}
-      {!loaded && !busy && <DropZone onFile={(f) => void tool.load(f)} onError={tool.setError} sample={ui.sample} unlocked={license?.active ?? false} />}
+      {!loaded && !busy && (
+        <DropZone
+          onFiles={(added) => void tool.load(!ui.several ? added : tool.passedOn && ui.several.roles ? [...added, ...tool.pending] : [...tool.pending, ...added])}
+          onError={tool.setError}
+          sample={() => [ui.sample()].flat()}
+          unlocked={license?.active ?? false}
+          several={ui.several}
+          pending={tool.pending}
+          newest={tool.passedOn}
+          onPending={(files) => void tool.load(files)}
+        />
+      )}
       {loaded && (
         <>
-          <FileBar loaded={loaded} onReset={tool.reset} onReread={(read) => void tool.load(loaded.file, read)} />
+          <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} onFiles={(files, read) => void tool.load(files, read)} onError={tool.setError} />
           {restored && (
-            <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your file and settings are back as you left them.</p>
+            <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your {names.length > 1 ? "files" : "file"} and settings are back as you left them.</p>
           )}
           <section className="border-b border-rule p-5 sm:p-6">
             <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none sm:text-3xl" data-testid="diagnosis">
               {ui.headline(loaded.report)}
             </h2>
             <ul className="mt-4 space-y-2">
-              {[...ui.findings(loaded.report), ...readingFindings(loaded.report.facts)].map((finding, i) => (
+              {[...ui.findings(loaded.report), ...(loaded.report.each ?? [loaded.report.facts]).flatMap((facts, i, all) => readingFindings(facts, all.length > 1 ? names[i] : null))].map((finding, i) => (
                 <li key={i} className={`border-l-4 px-3 py-2 ${toneStyle[finding.tone]}`}>
                   <strong>{toneLabel[finding.tone]}:</strong> {finding.text}
                 </li>
@@ -115,25 +143,27 @@ export function ToolShell<Report extends { facts: FileFacts }, Options, Preview>
             </ul>
           </section>
           <section className="border-b border-rule p-5 sm:p-6">
-            <h2 className="mb-4 text-xl">Adjust the fix</h2>
+            <h2 className="mb-4 text-xl">{ui.settingsTitle ?? "Adjust the fix"}</h2>
             <ui.Settings
               report={loaded.report}
               options={loaded.options}
               preview={loaded.preview}
+              names={names}
+              read={loaded.read}
               setOptions={(options) => void tool.setOptions(options)}
-              reread={(read) => void tool.load(loaded.file, { ...loaded.read, ...read })}
+              reread={reread}
             />
           </section>
           <section className="border-b border-rule p-5 sm:p-6">
             <h2 className="mb-4 text-xl">Preview</h2>
-            <ui.Preview report={loaded.report} options={loaded.options} preview={loaded.preview} />
+            <ui.Preview report={loaded.report} options={loaded.options} preview={loaded.preview} setOptions={(options) => void tool.setOptions(options)} names={names} />
           </section>
           <section className="p-5 sm:p-6">
             {delivered ? (
               <Done
                 ref={done}
                 delivered={delivered}
-                base={baseName(loaded.file.name)}
+                base={baseName(names[0])}
                 onZip={(name, summary) => void tool.zip(name, summary)}
                 next={<NextStep ui={ui} loaded={loaded} delivered={delivered} run={tool.run} />}
               />
@@ -144,7 +174,7 @@ export function ToolShell<Report extends { facts: FileFacts }, Options, Preview>
                 blocked={ui.blocked(loaded.report, loaded.preview)}
                 disabled={busy !== null}
                 unlocked={license?.active ? (license.plan === "pass" ? `Your pass is active until ${when(license.expiresAt)}.` : "Pro is active.") : null}
-                work={{ tool: ui.id, file: loaded.file, read: loaded.read, options: loaded.options }}
+                work={{ tool: ui.id, files: loaded.files, read: loaded.read, options: loaded.options }}
                 onDownload={(max) => void tool.deliver(max)}
               />
             )}
@@ -157,42 +187,87 @@ export function ToolShell<Report extends { facts: FileFacts }, Options, Preview>
 
 const busyText = { reading: "Checking your file…", building: "Building your download…", zipping: "Packing the ZIP…" };
 
-function readingFindings(facts: FileFacts): Finding[] {
+function readingFindings(facts: FileFacts, name: string | null): Finding[] {
   const findings: Finding[] = [];
   if (facts.encodingGuessed)
     findings.push({
       tone: "care",
-      text: "This file doesn’t say how its text is encoded. Check that accented letters look right below. If they don’t, change “Read as” above.",
+      text: `${name ?? "This file"} doesn’t say how its text is encoded. Check that accented letters look right below. If they don’t, change “Read as” above.`,
     });
   if (facts.blankLines)
-    findings.push({ tone: "care", text: `${plural(facts.blankLines, "blank line")} will be left out of the download.` });
+    findings.push({ tone: "care", text: `${plural(facts.blankLines, "blank line")}${name ? ` in ${name}` : ""} will be left out of the download.` });
   return findings;
 }
 
-function FileBar<R extends { facts: FileFacts }, O, P>({
+function FileBar<R extends Reported, O, P>({
   loaded,
+  several,
   onReset,
   onReread,
+  onFiles,
+  onError,
 }: {
   loaded: Loaded<R, O, P>;
+  several?: Several;
   onReset(): void;
   onReread(read: AnalyzeOptions): void;
+  onFiles(files: File[], read: AnalyzeOptions): void;
+  onError(message: string): void;
 }) {
-  const { file, report, read } = loaded;
+  const { files, report, read } = loaded;
+  const each = report.each ?? [report.facts];
+  /** Positions of columns mean nothing once the files change, but how to read each file still holds. */
+  const arrange = (order: number[], added: File[] = []) =>
+    onFiles([...order.map((i) => files[i]), ...added], { trim: read.trim, ignoreCase: read.ignoreCase, each: order.map((i) => read.each?.[i] ?? {}) });
+  const readOne = (i: number, one: ReadOptions) =>
+    several ? onReread({ each: files.map((_, j) => (j === i ? one : (read.each?.[j] ?? {}))), columns: undefined, skip: undefined }) : onReread(one);
+  const order = [...files.keys()];
   return (
     <div className="border-b border-rule px-5 py-4 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
-        <p className="min-w-0 break-words">
-          <strong className="font-mono">{file.name}</strong>{" "}
-          <span className="text-quiet">
-            {formatBytes(file.size)}, {plural(report.facts.rows, "row")}, {plural(report.facts.columns.length, "column")}
-          </span>
-        </p>
+      <ul className="space-y-3">
+        {files.map((file, i) => (
+          <li key={i}>
+            <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+              <p className="min-w-0 break-words">
+                {several?.roles && <span>{several.roles[i]}: </span>}
+                <strong className="font-mono">{file.name}</strong>{" "}
+                <span className="text-quiet">
+                  {formatBytes(file.size)}, {plural(each[i].rows, "row")}, {plural(each[i].columns.length, "column")}
+                </span>
+              </p>
+              {!several && (
+                <button type="button" className="btn-link" onClick={onReset}>
+                  Use a different file
+                </button>
+              )}
+              {several && !several.roles && (
+                <span className="flex gap-4">
+                  {i > 0 && (
+                    <button type="button" className="btn-link" aria-label={`Move up ${file.name}`} onClick={() => arrange(order.toSpliced(i - 1, 2, i, i - 1))}>
+                      Move up
+                    </button>
+                  )}
+                  <button type="button" className="btn-link" aria-label={`Remove ${file.name}`} onClick={() => arrange(order.filter((j) => j !== i))}>
+                    Remove
+                  </button>
+                </span>
+              )}
+            </div>
+            <ReadSettings facts={each[i]} read={several ? (read.each?.[i] ?? {}) : read} onChange={(one) => readOne(i, one)} />
+          </li>
+        ))}
+      </ul>
+      {several && <p className="mt-2 flex flex-wrap gap-x-6">
+        {files.length < several.most && <AddFile several={several} have={files.length} onFiles={(added) => arrange(order, added)} onError={onError} />}
+        {several.roles && (
+          <button type="button" className="btn-link" onClick={() => arrange([1, 0])}>
+            Swap old and new
+          </button>
+        )}
         <button type="button" className="btn-link" onClick={onReset}>
-          Use a different file
+          Start over
         </button>
-      </div>
-      <ReadSettings facts={report.facts} read={read} onChange={onReread} />
+      </p>}
     </div>
   );
 }
@@ -231,7 +306,7 @@ function DownloadPanel({
           {all}
         </button>
         <p className="mt-3 text-quiet">
-          {rows > site.freeRows && unlocked} You get a new file. Your original stays as it is.
+          {rows > site.freeRows && unlocked} {work.files.length > 1 ? "Your original files stay as they are." : "You get a new file. Your original stays as it is."}
         </p>
       </>
     );
@@ -259,13 +334,18 @@ function DownloadPanel({
   );
 }
 
+const countsOf = (summary: Summary): [label: string, rows: number][] =>
+  summary.counts ?? [
+    ["Rows read", summary.read],
+    ["Rows changed", summary.changed],
+    ["Rows removed", summary.removed],
+    ["Rows skipped", summary.skipped],
+    ["Rows written", summary.written],
+  ];
+
 function summaryText({ files, summary }: Delivered) {
   return [
-    `Rows read: ${formatCount(summary.read)}`,
-    `Rows changed: ${formatCount(summary.changed)}`,
-    `Rows removed: ${formatCount(summary.removed)}`,
-    `Rows skipped: ${formatCount(summary.skipped)}`,
-    `Rows written: ${formatCount(summary.written)}`,
+    ...countsOf(summary).map(([label, rows]) => `${label}: ${formatCount(rows)}`),
     "",
     ...summary.notes.map((note) => `- ${note}`),
     "",
@@ -290,22 +370,16 @@ function Done({
   const { files, summary } = delivered;
   const many = files.length > 1;
   const canZip = files.reduce((sum, f) => sum + f.blob.size, 0) <= limits.zipBytes;
-  const counts = [
-    ["Read", summary.read],
-    ["Changed", summary.changed],
-    ["Removed", summary.removed],
-    ["Skipped", summary.skipped],
-    ["Written", summary.written],
-  ] as const;
+  const counts = countsOf(summary);
   return (
     <>
       <h2 ref={ref} tabIndex={-1} className="text-xl outline-none">
         {many ? `Your ${formatCount(files.length)} files are ready` : "Your file has been downloaded"}
       </h2>
-      <dl className="mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-rule bg-rule sm:grid-cols-5" data-testid="summary">
+      <dl className={`mt-4 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-rule bg-rule ${summary.counts ? "sm:grid-cols-3" : "sm:grid-cols-5"}`} data-testid="summary">
         {counts.map(([label, value]) => (
           <div key={label} className="bg-sheet px-4 py-3">
-            <dt className="text-quiet">Rows {label.toLowerCase()}</dt>
+            <dt className="text-quiet">{label}</dt>
             <dd className="font-mono text-xl">{formatCount(value)}</dd>
           </div>
         ))}
@@ -359,7 +433,7 @@ function SaveSummary({ text, name }: { text: string; name: string }) {
   );
 }
 
-function NextStep<Report extends { facts: FileFacts }, Options, Preview>({
+function NextStep<Report extends Reported, Options, Preview>({
   ui,
   loaded,
   delivered,
@@ -373,7 +447,7 @@ function NextStep<Report extends { facts: FileFacts }, Options, Preview>({
   const router = useRouter();
   const next = ui.next(loaded.report);
   const go = async () => {
-    let file: File = loaded.file;
+    let file: File = loaded.files[0];
     if (next.pass === "result") {
       // Checking a file is free at any size, so pass the whole result on, not the free part.
       const partial = delivered.summary.written < ui.outputRows(loaded.report, loaded.preview);

@@ -50,3 +50,21 @@ test("200,000 rows: the page stays responsive and the download is complete", asy
   expect(building).toBeLessThan(100);
   await rm(path);
 });
+
+test("the newer tools stay responsive with 200,000 rows", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const path = info.outputPath("big.csv");
+  await writeFile(path, largeCsv(200_000, CANARY));
+  const slugs = ["strange-characters-in-csv", "remove-duplicate-rows-from-csv", "merge-csv-files-with-different-columns", "compare-two-csv-files", "csv-mixed-date-formats", "shopify-product-csv-errors"];
+  for (const slug of slugs) {
+    await openTool(page, `/${slug}`);
+    await longestPause(page);
+    const input = page.getByLabel(/^Choose (a CSV file|CSV files)$/);
+    await input.setInputFiles(/merge|compare/.test(slug) ? [path, path] : path);
+    await expect(diagnosis(page)).toBeVisible({ timeout: 30_000 });
+    const pause = await longestPause(page);
+    process.stdout.write(`      ${slug}: longest pause ${pause} ms\n`);
+    expect(pause, slug).toBeLessThan(100);
+  }
+  await rm(path);
+});

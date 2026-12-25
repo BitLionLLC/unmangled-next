@@ -4,17 +4,73 @@ import { useEffect, useId, useRef, useState } from "react";
 import { site } from "@/config/site";
 import { formatCount } from "@/lib/format";
 
+/** For tools that work on more than one file. */
+export interface Several {
+  least: number;
+  most: number;
+  /** What each file is, when their order matters. */
+  roles?: [string, string];
+}
+
+const ACCEPT = ".csv,.tsv,.txt,.tab,text/csv,text/plain,text/tab-separated-values";
+
+/** Checks how many files were chosen. Two dropped at once are put in order of age, since a newer version is usually the later one. */
+function accept(files: File[], have: number, several: Several | undefined, onFiles: (files: File[]) => void, onError: (message: string) => void) {
+  if (!files.length) return;
+  const most = several?.most ?? 1;
+  if (have + files.length > most)
+    return onError(most === 1 ? "Drop one file at a time." : `This tool takes up to ${most} files at once.`);
+  onFiles(several?.roles ? files.sort((a, b) => a.lastModified - b.lastModified) : files);
+}
+
+export function AddFile({ several, have, onFiles, onError }: { several: Several; have: number; onFiles(files: File[]): void; onError(message: string): void }) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept={ACCEPT}
+        className="sr-only"
+        tabIndex={-1}
+        aria-label="Choose more CSV files"
+        onChange={(e) => {
+          const files = [...(e.target.files ?? [])];
+          e.target.value = "";
+          accept(files, have, several, onFiles, onError);
+        }}
+      />
+      <button type="button" className="btn-link" onClick={() => input.current?.click()}>
+        Add another file
+      </button>
+    </>
+  );
+}
+
 export function DropZone({
-  onFile,
+  onFiles,
   onError,
   sample,
   unlocked,
+  several,
+  pending,
+  newest,
+  onPending,
 }: {
-  onFile(file: File): void;
+  onFiles(files: File[]): void;
   onError(message: string): void;
-  sample(): File;
+  sample(): File[];
   unlocked: boolean;
+  several?: Several;
+  /** Files already chosen, waiting for more. */
+  pending: File[];
+  /** The waiting file is the newer one, because another tool just made it. */
+  newest: boolean;
+  onPending(files: File[]): void;
 }) {
+  const waiting = several ? pending : [];
+  const have = waiting.length;
   const [over, setOver] = useState(false);
   const [pasting, setPasting] = useState(false);
   const input = useRef<HTMLInputElement>(null);
@@ -39,9 +95,7 @@ export function DropZone({
       e.preventDefault();
       depth = 0;
       setOver(false);
-      const files = e.dataTransfer!.files;
-      if (files.length > 1) onError("Drop one file at a time.");
-      else if (files.length === 1) onFile(files[0]);
+      accept([...e.dataTransfer!.files], have, several, onFiles, onError);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);
@@ -53,42 +107,65 @@ export function DropZone({
       window.removeEventListener("dragover", hover);
       window.removeEventListener("drop", drop);
     };
-  }, [onFile, onError]);
+  }, [onFiles, onError, several, have]);
 
   const usePasted = () => {
     const value = text.current?.value ?? "";
     if (!value.trim()) return onError("Paste some rows first, including the header row.");
-    onFile(new File([value], "pasted.csv", { type: "text/csv" }));
+    text.current!.value = "";
+    onFiles([new File([value], have ? `pasted-${have + 1}.csv` : "pasted.csv", { type: "text/csv" })]);
   };
+
+  const prompt = !several
+    ? "Drop your CSV here"
+    : several.roles
+      ? have ? `Now add the ${several.roles[newest ? 0 : 1].toLowerCase()}` : `Drop both CSVs here, or the ${several.roles[0].toLowerCase()} first`
+      : have ? "Add another CSV" : "Drop your CSVs here";
 
   return (
     <div className="p-4 sm:p-6">
+      {have > 0 && (
+        <ul className="mb-4 divide-y divide-rule rounded-md border border-rule" aria-label="Files so far">
+          {waiting.map((file, i) => (
+            <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+              <span className="min-w-0 break-all">
+                {several?.roles && `${several.roles[newest ? 1 : i]}: `}
+                <span className="font-mono">{file.name}</span>
+              </span>
+              <button type="button" className="btn-link" aria-label={`Remove ${file.name}`} onClick={() => onPending(waiting.filter((_, j) => j !== i))}>
+                Remove
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div
         className={`drop flex min-h-64 flex-col items-center justify-center gap-4 rounded-md border-2 border-dashed px-4 py-8 text-center ${over ? "border-action bg-now-bg" : "border-edge bg-page"}`}
       >
-        <p className="text-2xl font-bold">{over ? "Let go to check this file" : "Drop your CSV here"}</p>
+        <p className="text-2xl font-bold">{over ? "Let go to check" : prompt}</p>
         <input
           ref={input}
           id={id}
           type="file"
-          accept=".csv,.tsv,.txt,.tab,text/csv,text/plain,text/tab-separated-values"
+          multiple={several !== undefined}
+          accept={ACCEPT}
           className="sr-only"
           tabIndex={-1}
-          aria-label="Choose a CSV file"
+          aria-label={several ? "Choose CSV files" : "Choose a CSV file"}
           onChange={(e) => {
-            const file = e.target.files?.[0];
+            const files = [...(e.target.files ?? [])];
             e.target.value = "";
-            if (file) onFile(file);
+            accept(files, have, several, onFiles, onError);
           }}
         />
         <button type="button" className="btn btn-main text-lg" onClick={() => input.current?.click()}>
-          Choose a file
+          {several ? "Choose files" : "Choose a file"}
         </button>
         <p className="flex flex-wrap justify-center gap-x-6 gap-y-1">
           <button type="button" className="btn-link" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>
             Paste text instead
           </button>
-          <button type="button" className="btn-link" onClick={() => onFile(sample())}>
+          <button type="button" className="btn-link" onClick={() => (have ? onPending(sample()) : onFiles(sample()))}>
             Try sample data
           </button>
         </p>
@@ -112,7 +189,7 @@ export function DropZone({
         </div>
       )}
       <p className="mt-4 text-quiet">
-        Your file stays on this device.{" "}
+        {several ? "Your files stay" : "Your file stays"} on this device.{" "}
         {unlocked
           ? "Your license is active, so downloads have no row limit."
           : `Checking and previewing are free for any size, and so are downloads up to ${formatCount(site.freeRows)} rows. Bigger downloads need a $${site.pass.priceUsd} pass.`}

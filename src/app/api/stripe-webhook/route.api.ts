@@ -2,7 +2,7 @@ import type Stripe from "stripe";
 import { handleEvent } from "@/server/entitlements";
 import { stripe, webhookSecret } from "@/server/env";
 import { report } from "@/server/http";
-import { kv } from "@/server/kv";
+import { store } from "@/server/store";
 
 export async function POST(request: Request) {
   let event: Stripe.Event;
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     } catch {
       return new Response("Bad signature", { status: 400 });
     }
-    return Response.json({ result: await handleEvent(client, kv(), event) });
+    return Response.json({ result: await handleEvent(client, store(), event) });
   } catch (error) {
     report("stripe-webhook", error);
     // Any error status makes Stripe send the event again later.
