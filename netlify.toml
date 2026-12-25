@@ -10,6 +10,9 @@
   # The site is plain static files, so Netlify's Next.js runtime isn't needed. It could also
   # re-render pages without their strict script policy.
   NETLIFY_NEXT_PLUGIN_SKIP = "true"
+  # SMTP_USER is the owner's email address, which src/server/notify.ts names on purpose. Netlify's
+  # secret scan would fail the build over it. Every other secret, SMTP_PASS included, is still scanned.
+  SECRETS_SCAN_OMIT_KEYS = "SMTP_USER"
 
 [functions]
   directory = "netlify/functions"
