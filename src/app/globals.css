@@ -1,0 +1,95 @@
+@import "tailwindcss";
+@import "@fontsource-variable/atkinson-hyperlegible-next/index.css";
+@import "@fontsource-variable/atkinson-hyperlegible-mono/index.css";
+
+:root {
+  color-scheme: light dark;
+  --page: #f3f7f3;
+  --sheet: #ffffff;
+  --rule: #cfdcd2;
+  --edge: #748a7b;
+  --ink: #16231b;
+  --quiet: #4c5d53;
+  --action: #0b5d3b;
+  --action-strong: #084a2f;
+  --on-action: #ffffff;
+  --was: #9c2116;
+  --was-bg: #fcebe8;
+  --now: #0b5d3b;
+  --now-bg: #ddf2e4;
+  --care: #6d4a00;
+  --care-bg: #fdf3d7;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #101713;
+    --sheet: #18211b;
+    --rule: #314037;
+    --edge: #7e9486;
+    --ink: #e8f0ea;
+    --quiet: #abbdb1;
+    --action: #7fd6a6;
+    --action-strong: #a3e6c0;
+    --on-action: #0c1a12;
+    --was: #ffab9f;
+    --was-bg: #41201b;
+    --now: #93e2b5;
+    --now-bg: #173726;
+    --care: #f3d083;
+    --care-bg: #392d10;
+  }
+}
+
+@theme inline {
+  --font-sans: "Atkinson Hyperlegible Next Variable", system-ui, sans-serif;
+  --font-mono: "Atkinson Hyperlegible Mono Variable", ui-monospace, monospace;
+  --color-page: var(--page);
+  --color-sheet: var(--sheet);
+  --color-rule: var(--rule);
+  --color-edge: var(--edge);
+  --color-ink: var(--ink);
+  --color-quiet: var(--quiet);
+  --color-action: var(--action);
+  --color-action-strong: var(--action-strong);
+  --color-on-action: var(--on-action);
+  --color-was: var(--was);
+  --color-was-bg: var(--was-bg);
+  --color-now: var(--now);
+  --color-now-bg: var(--now-bg);
+  --color-care: var(--care);
+  --color-care-bg: var(--care-bg);
+}
+
+@layer base {
+  body { @apply bg-page text-ink font-sans text-[1.0625rem] leading-relaxed; }
+  h1, h2, h3 { @apply font-bold leading-tight text-balance; }
+  a { @apply text-action underline underline-offset-3 decoration-1 hover:decoration-2; }
+  button, select, summary, label, input[type="checkbox"], input[type="radio"] { @apply cursor-pointer; }
+  button:disabled { @apply cursor-not-allowed; }
+  :focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--action); @apply size-5 shrink-0; }
+  progress { accent-color: var(--action); }
+}
+
+@layer components {
+  .btn { @apply inline-flex min-h-11 items-center justify-center rounded-md px-5 py-2 text-center font-semibold no-underline; }
+  .btn-main { @apply bg-action text-on-action hover:bg-action-strong disabled:opacity-60; }
+  .btn-plain { @apply border border-edge bg-sheet text-ink hover:border-action hover:text-action; }
+  .btn-link { @apply inline-flex min-h-8 items-center text-action underline underline-offset-3; }
+  .field { @apply min-h-11 rounded-md border border-edge bg-sheet px-3 text-ink; }
+  .was { @apply rounded-xs bg-was-bg px-1 text-was line-through decoration-1; }
+  .now { @apply rounded-xs bg-now-bg px-1 font-semibold text-now; }
+  .grid-table { @apply w-full border-collapse font-mono text-[0.9375rem]; }
+  .grid-table th, .grid-table td { @apply border border-rule px-3 py-1.5 text-left align-top; }
+  .grid-table thead th { @apply bg-page font-semibold whitespace-nowrap; }
+  .article { @apply max-w-[68ch]; }
+  .article h2 { @apply mt-12 mb-3 text-2xl; }
+  .article h3 { @apply mt-6 mb-2 text-lg; }
+  .article p { @apply my-3; }
+  .article ul { @apply my-3 list-disc space-y-1.5 pl-6; }
+  .article ol { @apply my-3 list-decimal space-y-1.5 pl-6; }
+  .article code { @apply rounded-xs bg-sheet px-1 font-mono text-[0.95em]; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .drop { transition: border-color 0.15s, background-color 0.15s; }
+}

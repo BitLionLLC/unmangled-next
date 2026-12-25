@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { site } from "@/config/site";
+import { toolList } from "@/config/tools";
+import { formatCount } from "@/lib/format";
+
+export const metadata: Metadata = { alternates: { canonical: "/" } };
+
+const [headline, ...rest] = site.promise.split(/(?<=\.)\s/);
+
+export default function Home() {
+  return (
+    <>
+      <div className="grid items-center gap-10 pt-4 pb-14 md:grid-cols-[1.2fr_1fr]">
+        <div>
+          <h1 className="text-4xl sm:text-5xl">{headline}</h1>
+          <p className="mt-4 max-w-[46ch] text-xl text-quiet">
+            Drop in a broken data file, see what’s wrong in plain English, and download a repaired copy. {rest.join(" ")}
+          </p>
+        </div>
+        <table className="grid-table bg-sheet text-lg!">
+          <caption className="mb-2 text-left font-sans text-base text-quiet">What Excel did, and what the file said</caption>
+          <thead>
+            <tr><th scope="col">Column</th><th scope="col">Excel</th><th scope="col">Original</th></tr>
+          </thead>
+          <tbody>
+            {[["zip", "2134", "02134"], ["sku", "412", "00412"], ["size", "4-Mar", "3-4"]].map(([name, was, now]) => (
+              <tr key={name}>
+                <td>{name}</td>
+                <td><del className="was">{was}</del></td>
+                <td><ins className="now no-underline">{now}</ins></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <h2 id="tools" className="scroll-mt-6 text-2xl">What’s wrong with your file?</h2>
+      <ul className="mt-4 divide-y divide-rule rounded-lg border border-edge bg-sheet">
+        {toolList.map((tool) => (
+          <li key={tool.id} className="relative px-5 py-5 hover:bg-now-bg sm:px-6">
+            <h3 className="text-xl">
+              <Link href={`/${tool.slug}`} className="after:absolute after:inset-0">{tool.problem}</Link>
+            </h3>
+            <p className="mt-1 max-w-[68ch] text-quiet">{tool.summary}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-8 max-w-[68ch]">
+        Checking and previewing are free for a file of any size. Downloads are free up to {formatCount(site.freeRows)} rows,
+        with no account. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
+      </p>
+    </>
+  );
+}

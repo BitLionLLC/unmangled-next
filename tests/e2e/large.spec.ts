@@ -1,0 +1,52 @@
+import { rm, writeFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
+import { largeCsv } from "../fixtures";
+import { CANARY, diagnosis, expect, openTool, test, textOf } from "./guard";
+
+/** Longest time the page went without being able to respond, since the last call. */
+const longestPause = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { worst?: number };
+    const worst = w.worst;
+    if (worst === undefined) {
+      let last = performance.now();
+      const tick = () => {
+        const now = performance.now();
+        w.worst = Math.max(w.worst!, now - last);
+        last = now;
+        setTimeout(tick, 5);
+      };
+      tick();
+    }
+    w.worst = 0;
+    return Math.round(worst ?? 0);
+  });
+
+test("200,000 rows: the page stays responsive and the download is complete", async ({ page }, info) => {
+  const source = largeCsv(200_000, CANARY);
+  const path = info.outputPath("big.csv");
+  await writeFile(path, source);
+  await openTool(page, "/csv-rows-wrong-number-of-columns");
+  await longestPause(page);
+
+  // From disk, as a visitor would. Passing a buffer makes the test itself block the page.
+  await page.getByLabel("Choose a CSV file").setInputFiles(path);
+  await expect(diagnosis(page)).toHaveText("All 200,000 rows have 7 columns.", { timeout: 30_000 });
+  const checking = await longestPause(page);
+
+  // Through checkout and back, so saving and restoring a file this size is covered too.
+  await page.getByRole("button", { name: "Pay $9 and download" }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await page.getByRole("link", { name: "Continue with your file" }).click();
+  await expect(diagnosis(page)).toHaveText("All 200,000 rows have 7 columns.", { timeout: 30_000 });
+  await longestPause(page);
+  const waiting = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download all 200,000 corrected rows" }).click();
+  expect((await textOf(await waiting)) === source).toBe(true);
+  const building = await longestPause(page);
+
+  process.stdout.write(`      longest pause: ${checking} ms checking, ${building} ms building\n`);
+  expect(checking).toBeLessThan(100);
+  expect(building).toBeLessThan(100);
+  await rm(path);
+});

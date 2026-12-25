@@ -1,0 +1,184 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { ToolId } from "@/config/tools";
+import { CancelledError } from "@/lib/errors";
+import { takeHandOff } from "@/lib/handoff";
+import { CLEAR_EVENT, clearWork, loadWork } from "@/lib/work";
+import type { ExportResult, OutputFile, Summary } from "@/lib/tools/types";
+import { request, type Running, warmWorker } from "@/lib/worker/client";
+import type { AnalyzeOptions } from "@/lib/worker/protocol";
+
+export interface Loaded<Report, Options, Preview> {
+  file: File;
+  read: AnalyzeOptions;
+  report: Report;
+  options: Options;
+  preview: Preview;
+}
+
+export interface Busy {
+  what: "reading" | "building" | "zipping";
+  fraction: number;
+}
+
+export interface Delivered {
+  files: (OutputFile & { url: string })[];
+  summary: Summary;
+}
+
+const messageOf = (error: unknown) =>
+  error instanceof Error ? error.message : "Something went wrong. Your original file is untouched.";
+
+export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: (report: Report) => Options) {
+  const [loaded, setLoaded] = useState<Loaded<Report, Options, Preview> | null>(null);
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const [delivered, setDelivered] = useState<Delivered | null>(null);
+  const running = useRef<Running<unknown> | null>(null);
+  const urls = useRef<string[]>([]);
+  const optionsRef = useRef<Options | null>(null);
+
+  const dropResults = useCallback(() => {
+    urls.current.forEach((url) => URL.revokeObjectURL(url));
+    urls.current = [];
+    setDelivered(null);
+  }, []);
+
+  const track = useCallback(async <T,>(what: Busy["what"], start: (progress: (f: number) => void) => Running<T>) => {
+    running.current?.cancel();
+    setError(null);
+    setBusy({ what, fraction: 0 });
+    const job = start((fraction) => setBusy({ what, fraction }));
+    running.current = job;
+    try {
+      return await job.promise;
+    } catch (e) {
+      if (!(e instanceof CancelledError)) setError(messageOf(e));
+      return null;
+    } finally {
+      if (running.current === job) {
+        running.current = null;
+        setBusy(null);
+      }
+    }
+  }, []);
+
+  const load = useCallback(
+    async (file: File, read: AnalyzeOptions = {}, saved?: Options) => {
+      dropResults();
+      setRestored(saved !== undefined);
+      setLoaded(null);
+      const report = await track<Report>("reading", (progress) => request({ op: "analyze", tool, file, read }, progress));
+      if (!report) return;
+      const options = saved ?? initialOptions(report);
+      optionsRef.current = options;
+      try {
+        const preview = await request<Preview>({ op: "preview", tool, options }).promise;
+        setLoaded({ file, read, report, options, preview });
+      } catch (e) {
+        setError(messageOf(e));
+      }
+    },
+    [dropResults, initialOptions, tool, track],
+  );
+
+  const setOptions = useCallback(
+    async (options: Options) => {
+      dropResults();
+      optionsRef.current = options;
+      setLoaded((now) => now && { ...now, options });
+      try {
+        const preview = await request<Preview>({ op: "preview", tool, options }).promise;
+        // Ignore an answer that a newer change has overtaken.
+        if (optionsRef.current === options) setLoaded((now) => now && { ...now, preview });
+      } catch (e) {
+        setError(messageOf(e));
+      }
+    },
+    [dropResults, tool],
+  );
+
+  const run = useCallback(
+    (now: Loaded<Report, Options, Preview>, maxRows: number) =>
+      track<ExportResult>("building", (progress) =>
+        request(
+          {
+            op: "run",
+            tool,
+            options: now.options,
+            fileName: now.file.name,
+            maxRows,
+          },
+          progress,
+        ),
+      ),
+    [tool, track],
+  );
+
+  const addUrl = (file: OutputFile) => {
+    const url = URL.createObjectURL(file.blob);
+    urls.current.push(url);
+    return { ...file, url };
+  };
+
+  const deliver = async (maxRows: number) => {
+    if (!loaded) return;
+    dropResults();
+    const result = await run(loaded, maxRows);
+    if (!result) return;
+    const files = result.files.map(addUrl);
+    setDelivered({ files, summary: result.summary });
+    if (files.length === 1) save(files[0]);
+    // The finished files stay available in this tab, but nothing stays behind in the browser.
+    if (maxRows === Infinity) void clearWork();
+  };
+
+  const zip = async (name: string, summary: string) => {
+    if (!delivered) return;
+    const files = delivered.files.map(({ name, blob, rows }) => ({ name, blob, rows }));
+    const blob = await track<Blob>("zipping", (progress) => request({ op: "zip", files, summary }, progress));
+    if (blob) save(addUrl({ name, blob, rows: 0 }));
+  };
+
+  const reset = useCallback(() => {
+    running.current?.cancel();
+    dropResults();
+    setLoaded(null);
+    setError(null);
+  }, [dropResults]);
+
+  useEffect(() => {
+    warmWorker();
+    let gone = false;
+    const timer = setTimeout(() => {
+      const file = takeHandOff(tool);
+      if (file) return void load(file);
+      void loadWork(tool).then((work) => {
+        if (work && !gone) void load(work.file, work.read, work.options as Options);
+      });
+    });
+    return () => {
+      gone = true;
+      clearTimeout(timer);
+      running.current?.cancel();
+      urls.current.forEach((url) => URL.revokeObjectURL(url));
+      urls.current = [];
+    };
+  }, [load, tool]);
+
+  useEffect(() => {
+    window.addEventListener(CLEAR_EVENT, reset);
+    return () => window.removeEventListener(CLEAR_EVENT, reset);
+  }, [reset]);
+
+  return { restored, loaded, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
+}
+
+function save({ url, name }: { url: string; name: string }) {
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+}
