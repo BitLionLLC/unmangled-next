@@ -8,7 +8,9 @@
  * @module
  */
 
+import type * as access from "../access.js";
 import type * as licenses from "../licenses.js";
+import type * as recipes from "../recipes.js";
 
 import type {
   ApiFromModules,
@@ -17,7 +19,9 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  access: typeof access;
   licenses: typeof licenses;
+  recipes: typeof recipes;
 }>;
 
 /**

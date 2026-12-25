@@ -1,16 +1,49 @@
-import type { Metadata } from "next";
 import Link from "next/link";
+import { JsonLd } from "@/components/Seo";
+import { postList, postPath } from "@/config/posts";
 import { site } from "@/config/site";
 import { toolGroups, toolPath, tools } from "@/config/tools";
 import { formatCount } from "@/lib/format";
+import { organization, pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = { alternates: { canonical: "/" } };
+export const metadata = pageMetadata({
+  title: "Fix broken CSV, JSON, XML, and EDI files",
+  description:
+    "Repair CSV, JSON, XML, and EDI files in your browser, with no upload. Keep leading zeros, fix strange characters, remove duplicates, and split big files.",
+  path: "/",
+  card: "home",
+});
+
+const structured = [
+  { "@type": "WebSite", name: site.name, url: site.url, description: site.promise, inLanguage: "en", publisher: { "@id": organization["@id"] } },
+  organization,
+];
+
+const answers = [
+  {
+    q: "Are my files uploaded?",
+    a: "No. The page reads the file on your own device, and the part that does the work is blocked from using the network. You can turn off your Wi-Fi after the page has loaded, and everything still works.",
+  },
+  {
+    q: "Do I need to install anything or sign up?",
+    a: "No. The tools run in a current web browser on Windows, Mac, Linux, or a Chromebook. There’s no account.",
+  },
+  {
+    q: "Which files can I open?",
+    a: "CSV and other text tables separated by commas, semicolons, tabs, or pipes. Also JSON and JSON Lines, XML, Base64 text, and X12 EDI 850 and 810 documents. Excel workbooks can be made here but not opened, so save a sheet as CSV first.",
+  },
+  {
+    q: "Will it change something without telling me?",
+    a: "You see the problem and a preview before you download, and your original file is never touched. When a value could mean two things, such as the date 03/04/2026, it’s flagged for you to check.",
+  },
+];
 
 const [headline, ...rest] = site.promise.split(/(?<=\.)\s/);
 
 export default function Home() {
   return (
     <>
+      <JsonLd data={structured} />
       <div className="grid items-center gap-10 pt-4 pb-14 md:grid-cols-[1.2fr_1fr]">
         <div>
           <h1 className="text-4xl sm:text-5xl">{headline}</h1>
@@ -55,6 +88,29 @@ export default function Home() {
         with no account. Fixing JSON and decoding Base64 are always free. To fix several files at once, or do the same
         steps every week, <Link href="/pricing">see the pass and Pro</Link>. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
       </p>
+      <div className="article">
+        <h2>How it works</h2>
+        <ol>
+          <li><strong>Choose the problem</strong> from the list above, and drop in your file. Each tool also has sample data to try.</li>
+          <li><strong>See what’s wrong.</strong> The check names the exact rows, columns, or lines, and explains them without jargon.</li>
+          <li><strong>Preview the fix</strong> with the old and new values next to each other, and change the settings if you need to.</li>
+          <li><strong>Download a new copy</strong> with a summary of what changed.</li>
+        </ol>
+        <h2>Common questions</h2>
+        {answers.map(({ q, a }) => (
+          <section key={q}>
+            <h3>{q}</h3>
+            <p>{a}</p>
+          </section>
+        ))}
+        <h2>From the blog</h2>
+        <ul>
+          {postList.slice(0, 5).map(({ slug, title }) => (
+            <li key={slug}><Link href={postPath(slug)}>{title}</Link></li>
+          ))}
+        </ul>
+        <p><Link href="/blog">See all articles</Link></p>
+      </div>
     </>
   );
 }

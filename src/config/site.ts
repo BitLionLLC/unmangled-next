@@ -3,6 +3,8 @@ export const site = {
   name: "Unmangled",
   promise: "Fix your file without uploading it. No ads. No trackers.",
   url: (process.env.NEXT_PUBLIC_SITE_URL ?? "https://unmangled.com").replace(/\/$/, ""),
+  owner: { name: "BitLion, LLC", url: "https://www.thebitlion.com" },
+  developer: { name: "Grant Reighard", role: "CEO" },
   currency: "USD",
   pass: { priceUsd: 9, hours: 24 },
   /** After a failed renewal, Pro keeps working this long while Stripe retries the card. */
@@ -30,8 +32,11 @@ export const limits = {
   xmlCells: 20_000_000,
   mergeFiles: 50,
   batchFiles: 100,
-  /** Recipes saved in one browser. */
+  /** Recipes stored with one license, and in one browser. */
   recipes: 100,
+  recipeName: 80,
+  /** The size of one stored recipe. Keeps a full list small enough to send at once. */
+  recipeChars: 40_000,
   splitFiles: 1_000,
   /** ZIP files without the ZIP64 extension stop at 4 GB; stay well clear. */
   zipBytes: 2_000_000_000,

@@ -13,9 +13,10 @@ const production: NextConfig = { output: "export" };
 const development: NextConfig = {
   pageExtensions: ["tsx", "ts", "api.ts"],
   headers: async () => {
-    const { page, script } = securityHeaders(true);
+    const { page, about, script } = securityHeaders(true);
     return [
       { source: "/:path*", headers: list(page) },
+      { source: "/about", headers: list(about) }, // Later rules win.
       { source: "/_next/static/:path*", headers: list(script) },
     ];
   },

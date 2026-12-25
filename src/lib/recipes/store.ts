@@ -4,11 +4,16 @@ import { useSyncExternalStore } from "react";
 import { limits } from "@/config/site";
 import { describeStep, repeatable, type Step } from "./steps";
 
-/** Kept in this browser only. Holds settings and column names, and nothing from the rows. */
+/**
+ * Holds settings and column names, and nothing from the rows. This browser keeps a copy so
+ * that recipes run without a connection. src/lib/recipe-sync.ts stores them with the license.
+ */
 export interface Recipe {
   id: string;
   name: string;
   steps: Step[];
+  /** The subscription this recipe is stored with. Missing while it's only in this browser. */
+  account?: string;
 }
 
 const NAME = "recipes";
@@ -34,7 +39,23 @@ export function readRecipes(raw: string | null): Recipe[] {
   }
 }
 
-function snapshot(): Recipe[] {
+/** The steps in the form the server keeps. */
+export const toBody = ({ steps }: Recipe) => JSON.stringify({ version: VERSION, steps });
+
+/** Reads what the server sent, leaving out anything this version can't use. */
+export function fromServer(stored: { id: string; name: string; body: string }[], account: string): Recipe[] {
+  const recipes = stored.flatMap(({ id, name, body }) => {
+    try {
+      const { version, steps } = JSON.parse(body) as { version: number; steps: Step[] };
+      return version === VERSION ? [{ id, name, steps, account }] : [];
+    } catch {
+      return [];
+    }
+  });
+  return readRecipes(JSON.stringify({ version: VERSION, recipes }));
+}
+
+export function currentRecipes(): Recipe[] {
   const raw = localStorage.getItem(NAME);
   if (raw !== cache.raw) cache = { raw, recipes: readRecipes(raw) };
   return cache.recipes;
@@ -49,9 +70,10 @@ function subscribe(listener: () => void) {
   };
 }
 
-export const useRecipes = () => useSyncExternalStore(subscribe, snapshot, () => none);
+export const useRecipes = () => useSyncExternalStore(subscribe, currentRecipes, () => none);
 
-function store(recipes: Recipe[]): boolean {
+/** False when the browser has no room. */
+export function keepRecipes(recipes: Recipe[]): boolean {
   try {
     if (recipes.length) localStorage.setItem(NAME, JSON.stringify({ version: VERSION, recipes }));
     else localStorage.removeItem(NAME);
@@ -62,13 +84,11 @@ function store(recipes: Recipe[]): boolean {
   return true;
 }
 
-/** Returns why it couldn't be saved, or null. */
-export function saveRecipe(name: string, steps: Step[]): string | null {
-  const recipes = snapshot();
-  if (recipes.length >= limits.recipes) return `This browser already holds ${limits.recipes} recipes. Delete one first.`;
+/** Adds a recipe to this browser. Returns the problem as text if it can't be saved. */
+export function addRecipe(name: string, steps: Step[]): Recipe | string {
+  const recipes = currentRecipes();
+  if (recipes.length >= limits.recipes) return `You already have ${limits.recipes} recipes. Delete one first.`;
   if (recipes.some((r) => r.name.toLowerCase() === name.toLowerCase())) return "You already have a recipe with this name. Choose another.";
-  return store([...recipes, { id: crypto.randomUUID(), name, steps }]) ? null : "This browser has no room to save the recipe.";
+  const recipe = { id: crypto.randomUUID(), name, steps };
+  return keepRecipes([...recipes, recipe]) ? recipe : "This browser has no room to save the recipe.";
 }
-
-export const deleteRecipe = (id: string) => store(snapshot().filter((r) => r.id !== id));
-export const deleteAllRecipes = () => store([]);

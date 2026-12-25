@@ -33,12 +33,15 @@ export function endpoint<Field extends string>(
   route: string,
   fields: readonly Field[],
   handler: (body: Record<Field, string>, origin: string) => Promise<unknown>,
+  maxLength = 4_000,
+  /** What the visitor reads when a setting is missing. */
+  unready = "Payments aren’t set up on this site yet.",
 ) {
   return async (request: Request) => {
     try {
       const origin = ownOrigin(request);
       const text = await request.text();
-      if (text.length > 4_000) throw new RequestError("That request is too long.", 413);
+      if (text.length > maxLength) throw new RequestError("That request is too long.", 413);
       let body: Record<string, unknown>;
       try {
         body = JSON.parse(text);
@@ -51,7 +54,7 @@ export function endpoint<Field extends string>(
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);
       report(route, error);
-      if (error instanceof SetupError) return json({ error: "Payments aren’t set up on this site yet." }, 503);
+      if (error instanceof SetupError) return json({ error: unready }, 503);
       return json({ error: "Something went wrong on our side. Try again in a minute." }, 502);
     }
   };

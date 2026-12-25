@@ -5,7 +5,14 @@ import { api } from "../../convex/_generated/api";
 import type { Entitlement } from "./entitlements";
 import { convexSettings, isTestMode } from "./env";
 
-/** Where licenses are kept. */
+/** A recipe as the server sees it: `body` is JSON that only the browser reads. */
+export interface StoredRecipe {
+  id: string;
+  name: string;
+  body: string;
+}
+
+/** Where licenses and saved recipes are kept. */
 export interface Store {
   getPurchase(ref: string): Promise<Entitlement | null>;
   /** Replaces what's known about a purchase, keeping its count of license keys. */
@@ -15,6 +22,11 @@ export interface Store {
   findByKey(hash: string): Promise<Entitlement | null>;
   hasEvent(id: string): Promise<boolean>;
   addEvent(id: string): Promise<void>;
+  /** The recipes of one Pro subscription, oldest first. */
+  listRecipes(ref: string): Promise<StoredRecipe[]>;
+  /** Adds a recipe, or replaces the one with the same ID. False when there are already `max`. */
+  saveRecipe(ref: string, recipe: StoredRecipe, max: number): Promise<boolean>;
+  deleteRecipes(ref: string, ids: string[]): Promise<void>;
 }
 
 /** Convex, or a local folder when STORE_DIR is set (used by the tests, which run offline). */
@@ -34,6 +46,9 @@ export function convexStore(client: Pick<ConvexHttpClient, "query" | "mutation">
     findByKey: (hash) => client.query(api.licenses.findByKey, { ...caller, hash }),
     hasEvent: (eventId) => client.query(api.licenses.hasEvent, { ...caller, eventId }),
     addEvent: async (eventId) => void (await client.mutation(api.licenses.addEvent, { ...caller, eventId })),
+    listRecipes: (ref) => client.query(api.recipes.list, { ...caller, ref }),
+    saveRecipe: (ref, { id, name, body }, max) => client.mutation(api.recipes.save, { ...caller, ref, recipe: { id, name, body }, max }),
+    deleteRecipes: async (ref, ids) => void (await client.mutation(api.recipes.remove, { ...caller, ref, ids })),
   };
 }
 
@@ -54,6 +69,7 @@ export function folderStore(dir: string): Store {
     await rename(temporary, path(key));
   }
   const getPurchase = (ref: string) => get<Entitlement>(`ent/${ref}`);
+  const listRecipes = async (ref: string) => (await get<StoredRecipe[]>(`recipes/${ref}`)) ?? [];
   return {
     getPurchase,
     async savePurchase(purchase) {
@@ -74,5 +90,16 @@ export function folderStore(dir: string): Store {
     },
     hasEvent: async (id) => (await get(`event/${id}`)) !== null,
     addEvent: (id) => set(`event/${id}`, { at: Date.now() }),
+    listRecipes,
+    async saveRecipe(ref, recipe, max) {
+      const recipes = await listRecipes(ref);
+      const at = recipes.findIndex((r) => r.id === recipe.id);
+      if (at < 0 && recipes.length >= max) return false;
+      await set(`recipes/${ref}`, at < 0 ? [...recipes, recipe] : recipes.with(at, recipe));
+      return true;
+    },
+    async deleteRecipes(ref, ids) {
+      await set(`recipes/${ref}`, (await listRecipes(ref)).filter((r) => !ids.includes(r.id)));
+    },
   };
 }

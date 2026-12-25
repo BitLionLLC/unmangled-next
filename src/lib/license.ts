@@ -52,6 +52,18 @@ function subscribe(listener: () => void) {
 
 export const useLicense = () => useSyncExternalStore(subscribe, snapshot, () => null);
 
+/** The Pro license on this device, and the subscription it belongs to. It may have ended. */
+export function proLicense(): { token: string; account: string; active: boolean } | null {
+  const license = snapshot();
+  if (license?.plan !== "pro") return null;
+  try {
+    const body = license.token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
+    return { token: license.token, account: (JSON.parse(atob(body)) as { ref: string }).ref, active: license.active };
+  } catch {
+    return null;
+  }
+}
+
 function store(license: License | null) {
   if (license) localStorage.setItem(NAME, JSON.stringify(license));
   else localStorage.removeItem(NAME);

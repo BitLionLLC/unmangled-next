@@ -38,13 +38,13 @@ export class FakeStripe {
     return this.put({
       id, object: "checkout.session", mode: form.mode, metadata: form.metadata ?? {}, payment_status: "unpaid", status: "open",
       created: seconds(), customer: null, payment_intent: null, subscription: null, success_url: form.success_url, cancel_url: form.cancel_url,
-      line_items_sent: form.line_items, currency: "usd", amount_subtotal: this.prices[form.line_items?.[0]?.price] ?? null, subscription_metadata: form.subscription_data?.metadata, url: `http://localhost:${this.port}/pay/${id}`,
+      line_items_sent: form.line_items, currency: "usd", amount_subtotal: this.prices[form.line_items?.[0]?.price] ?? null, amount_total: this.prices[form.line_items?.[0]?.price] ?? null, subscription_metadata: form.subscription_data?.metadata, payment_metadata: form.payment_intent_data?.metadata, url: `http://localhost:${this.port}/pay/${id}`,
     });
   }
 
-  private payment(created = seconds()) {
+  private payment(metadata: Obj = {}, created = seconds()) {
     const charge = this.put({ id: this.id("ch"), object: "charge", created, refunded: false });
-    const intent = this.put({ id: this.id("pi"), object: "payment_intent", latest_charge: charge.id });
+    const intent = this.put({ id: this.id("pi"), object: "payment_intent", amount: 900, currency: "usd", metadata, latest_charge: charge.id });
     charge.payment_intent = intent.id;
     return intent;
   }
@@ -53,7 +53,7 @@ export class FakeStripe {
     const session = this.get(sessionId);
     session.payment_status = "paid";
     session.status = "complete";
-    if (session.mode === "payment") session.payment_intent = this.payment().id;
+    if (session.mode === "payment") session.payment_intent = this.payment(session.payment_metadata).id;
     else {
       session.customer = this.id("cus");
       const sub = this.put({
@@ -69,7 +69,7 @@ export class FakeStripe {
 
   /** Adds a paid invoice to a subscription, as a renewal does. */
   invoice(sub: Obj) {
-    const invoice = this.put({ id: this.id("in"), object: "invoice", parent: { type: "subscription_details", subscription_details: { subscription: sub.id } } });
+    const invoice = this.put({ id: this.id("in"), object: "invoice", amount_due: 1500, currency: "usd", next_payment_attempt: null, parent: { type: "subscription_details", subscription_details: { subscription: sub.id } } });
     const intent = this.payment();
     this.put({ id: this.id("inpay"), object: "invoice_payment", status: "paid", invoice: invoice.id, payment: { type: "payment_intent", payment_intent: intent.id } });
     sub.latest_invoice = invoice.id;

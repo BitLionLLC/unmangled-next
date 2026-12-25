@@ -16,14 +16,16 @@ if (existsSync(join(root, ".env.local"))) process.loadEnvFile(join(root, ".env.l
 
 export function headerRules(toml) {
   return toml.split("[[headers]]").slice(1).map((block) => ({
-    prefix: /for = "(.*)\*"/.exec(block)[1],
+    path: /for = "(.*)"/.exec(block)[1],
     values: Object.fromEntries([...block.matchAll(/^\s*([\w-]+) = "(.*)"$/gm)].map((m) => [m[1], m[2]]).filter(([k]) => k !== "for")),
   }));
 }
-const rules = headerRules(readFileSync(join(root, "netlify.toml"), "utf8")).sort((a, b) => a.prefix.length - b.prefix.length);
+const rules = headerRules(readFileSync(join(root, "netlify.toml"), "utf8")).sort((a, b) => a.path.length - b.path.length);
+const covers = (path, pathname) => (path.endsWith("*") ? pathname.startsWith(path.slice(0, -1)) : pathname === path);
 const types = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".woff2": "font/woff2",
   ".txt": "text/plain; charset=utf-8", ".xml": "application/xml", ".json": "application/json",
+  ".png": "image/png", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json",
 };
 const vite = await createVite({
   root, configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, ws: false, watch: null },
@@ -50,7 +52,7 @@ createServer(async (request, response) => {
     }
     const file = find(decodeURIComponent(url.pathname));
     const path = file ?? join(out, "404.html");
-    const headers = Object.assign({}, ...rules.filter((r) => url.pathname.startsWith(r.prefix)).map((r) => r.values));
+    const headers = Object.assign({}, ...rules.filter((r) => covers(r.path, url.pathname)).map((r) => r.values));
     headers["Content-Type"] = types[extname(path)] ?? "application/octet-stream";
     headers["Cache-Control"] = url.pathname.startsWith("/_next/static/") ? "public, max-age=31536000, immutable" : "public, max-age=0, must-revalidate";
     const body = await readFile(path);

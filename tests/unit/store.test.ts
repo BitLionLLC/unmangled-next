@@ -54,6 +54,26 @@ describe.each(stores)("%s store", (_, make) => {
   });
 });
 
+describe.each(stores)("%s store: recipes", (_, make) => {
+  const recipe = (n: number) => ({ id: `id-${n}`, name: `Recipe ${n}`, body: "{}" });
+  it("keeps them in order, replaces by ID, and stops at the limit", async () => {
+    const store = await make();
+    expect(await store.listRecipes("sub_1")).toEqual([]);
+    for (const n of [2, 1]) expect(await store.saveRecipe("sub_1", recipe(n), 2)).toBe(true);
+    expect(await store.saveRecipe("sub_1", recipe(3), 2)).toBe(false);
+    expect(await store.saveRecipe("sub_1", { ...recipe(2), name: "New name" }, 2)).toBe(true);
+    expect(await store.listRecipes("sub_1")).toEqual([{ ...recipe(2), name: "New name" }, recipe(1)]);
+  });
+  it("never touches another subscription's", async () => {
+    const store = await make();
+    await store.saveRecipe("sub_1", recipe(1), 5);
+    await store.saveRecipe("sub_2", recipe(1), 5);
+    await store.deleteRecipes("sub_2", ["id-1", "id-9"]);
+    expect(await store.listRecipes("sub_1")).toEqual([recipe(1)]);
+    expect(await store.listRecipes("sub_2")).toEqual([]);
+  });
+});
+
 describe("Convex access", () => {
   it("refuses every function without the right secret", async () => {
     const t = fakeConvex();
@@ -63,6 +83,7 @@ describe("Convex access", () => {
       const calls = [
         store.getPurchase(pass.ref), store.savePurchase(pass), store.addKey(pass.ref, "h", 5),
         store.findByKey("h"), store.hasEvent("evt_1"), store.addEvent("evt_1"),
+        store.listRecipes("s"), store.saveRecipe("s", { id: "i", name: "n", body: "{}" }, 5), store.deleteRecipes("s", ["i"]),
       ];
       expect(calls).toHaveLength(Object.keys(store).length);
       for (const call of calls) await expect(call).rejects.toThrow("Not allowed");
@@ -84,5 +105,7 @@ describe("Convex access", () => {
     const live = convexStore(t, SECRET, true);
     expect(await live.getPurchase(pass.ref)).toBeNull();
     expect(await live.findByKey("hash-1")).toBeNull();
+    await test.saveRecipe("sub_1", { id: "i", name: "n", body: "{}" }, 5);
+    expect(await live.listRecipes("sub_1")).toEqual([]);
   });
 });

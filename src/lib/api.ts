@@ -2,14 +2,21 @@ import { UserError } from "./errors";
 
 /**
  * The only place the site sends anything to a server. Values are limited to a plan, a page
- * address, a checkout session, a license key, or a token. Nothing here can hold a file.
+ * address, a checkout session, a license key, a token, or a recipe the visitor chose to
+ * save, which holds settings and column names. The contact form also sends what the visitor
+ * typed into it. Nothing here may hold rows or a file name.
  */
 export type ApiCall =
   | { path: "checkout"; body: { plan: "pass" | "pro"; from: string } }
   | { path: "license/claim"; body: { session: string } }
   | { path: "license/activate"; body: { key: string } }
   | { path: "license/refresh"; body: { token: string } }
-  | { path: "portal"; body: { token: string } };
+  | { path: "contact"; body: { name: string; email: string; topic: string; message: string; captcha: string } }
+  | { path: "contact/email"; body: { captcha: string } }
+  | { path: "portal"; body: { token: string } }
+  | { path: "recipes/list"; body: { token: string } }
+  | { path: "recipes/save"; body: { token: string; id: string; name: string; body: string } }
+  | { path: "recipes/delete"; body: { token: string; ids: string } };
 
 export class ApiError extends UserError {
   constructor(

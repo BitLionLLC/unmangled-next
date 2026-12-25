@@ -1,6 +1,9 @@
 import { readFile } from "node:fs/promises";
 import { type BrowserContext, type Download, expect, type Page, test as base } from "@playwright/test";
 
+/** Added when a Pro subscriber saves or deletes a recipe. */
+const RECIPE_FIELDS = ["token", "id", "name", "body", "ids"];
+
 /** Put this in file names, headers, and cells. It must never appear in a request or a log. */
 export const CANARY = "Zq7Canary";
 
@@ -43,8 +46,10 @@ export function watch(context: BrowserContext, origin: string) {
     // HEAD is how Next.js checks that a linked static page exists. It has no body, and its
     // address and headers are checked below like any other.
     if (!["GET", "HEAD"].includes(request.method()) && !atStripe) {
-      const fields = new URL(url).pathname.startsWith("/api/") ? Object.keys(request.postDataJSON() ?? {}) : null;
-      if (!fields?.every((field) => ALLOWED_FIELDS.includes(field))) leaks.push(`unexpected ${request.method()} request`);
+      const { pathname } = new URL(url);
+      const allowed = pathname.startsWith("/api/recipes/") ? RECIPE_FIELDS : ALLOWED_FIELDS;
+      const fields = pathname.startsWith("/api/") ? Object.keys(request.postDataJSON() ?? {}) : null;
+      if (!fields?.every((field) => allowed.includes(field))) leaks.push(`unexpected ${request.method()} request`);
     }
     if (containsFileData(url)) leaks.push("file data in a URL");
     if (containsFileData(request.postDataBuffer()?.toString("latin1") ?? "")) leaks.push("file data in a request body");

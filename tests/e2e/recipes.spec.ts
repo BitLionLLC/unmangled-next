@@ -3,7 +3,7 @@ import type { Download, Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
 import AxeBuilder from "@axe-core/playwright";
 import { largeCsv } from "../fixtures";
-import { CANARY, containsFileData, diagnosis, drop, dropOther, expect, openTool, STRIPE_ORIGIN, test, textOf } from "./guard";
+import { CANARY, containsFileData, diagnosis, drop, dropOther, expect, openTool, STRIPE_ORIGIN, test, textOf, watch } from "./guard";
 
 const DUPLICATES = "/remove-duplicate-rows-from-csv";
 const DATES = "/csv-mixed-date-formats";
@@ -97,10 +97,13 @@ test("batch: changing a setting clears old results, and cancel stops the work", 
   await expect(results(page).getByRole("link")).toHaveCount(6);
 });
 
+/** A recipe's column names are stored with the license, so here only file names and cells are marked. */
+const stock = `sku,added,qty\nA1,03/04/2026,1\nA1,03/04/2026,2\n${CANARY},25/12/2026,3\n`;
+
 /** Makes the recipe from the brief: remove duplicates by SKU, fix the dates, split. */
 async function makeRecipe(page: Page) {
   await openTool(page, DUPLICATES);
-  await drop(page, `${CANARY}.csv`, first);
+  await drop(page, `${CANARY}.csv`, stock);
   await page.getByRole("button", { name: "Compare only the first column" }).click();
   await expect(diagnosis(page)).toHaveText("1 of 3 rows is a duplicate.");
   await page.getByRole("button", { name: "Download all 2 remaining rows" }).click();
@@ -130,8 +133,8 @@ test("recipe: build three steps, save them, and run them offline on new files", 
   await context.setOffline(true);
   await page.getByRole("button", { name: "Run Weekly stock" }).click();
   await page.getByLabel("Choose files for Weekly stock").setInputFiles(asFiles({
-    "next.csv": `${CANARY}Date,sku\n05/02/2026,C3\n05/02/2026,C3\n28/02/2026,${CANARY}\n`,
-    "american.csv": `${CANARY}Date,sku\n05/02/2026,C3\n02/28/2026,D4\n`,
+    "next.csv": `added,sku\n05/02/2026,C3\n05/02/2026,C3\n28/02/2026,${CANARY}\n`,
+    "american.csv": `added,sku\n05/02/2026,C3\n02/28/2026,D4\n`,
   }));
   await expect(results(page).getByRole("heading", { name: "1 of 2 files is ready" })).toBeFocused();
   await expect(results(page).getByText(/are month first/)).toBeVisible();
@@ -139,7 +142,7 @@ test("recipe: build three steps, save them, and run them offline on new files", 
   await expect(results(page).getByRole("region", { name: "After: first rows" })).toContainText("2026-02-05");
   const waiting = page.waitForEvent("download");
   await results(page).getByRole("link", { name: "next-part-2.csv" }).click();
-  expect(await textOf(await waiting)).toBe(`${CANARY}Date,sku\n2026-02-28,${CANARY}\n`);
+  expect(await textOf(await waiting)).toBe(`added,sku\n2026-02-28,${CANARY}\n`);
   await expect(results(page).getByRole("link", { name: "next-removed-rows.csv" })).toBeVisible();
   await context.setOffline(false);
 });
@@ -152,8 +155,52 @@ test("recipe: kept by Clear my data unless asked, and deleted only after confirm
   await page.getByRole("button", { name: "Delete Weekly stock" }).click();
   await page.getByRole("button", { name: "Keep it" }).click();
   await page.getByRole("button", { name: "Also delete my 1 saved recipe" }).click();
-  await expect(page.getByRole("heading", { name: "No recipes saved in this browser yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No recipes saved yet" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("recipes"))).toBeNull();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No recipes saved yet" })).toBeVisible();
+});
+
+test("recipe: follows the license to another device, and deleting it there deletes it here", async ({ page, browser, baseURL }) => {
+  await buyPro(page);
+  await makeRecipe(page);
+  const key = await page.evaluate(() => (JSON.parse(localStorage.getItem("license")!) as { key: string }).key);
+  const context = await browser.newContext({ baseURL });
+  const guard = watch(context, baseURL!);
+  const other = await context.newPage();
+  await other.goto("/pricing");
+  await other.getByLabel("License key").fill(key);
+  await other.getByRole("button", { name: "Use this key" }).click();
+  await expect(other.getByTestId("license")).toBeVisible();
+  await other.goto("/recipes");
+  await expect(other.getByRole("button", { name: "Run Weekly stock" })).toBeVisible();
+
+  // Without a connection nothing is deleted, and the page says so.
+  await context.setOffline(true);
+  await other.getByRole("button", { name: "Delete Weekly stock" }).click();
+  await other.getByRole("button", { name: "Yes, delete this recipe" }).click();
+  await expect(other.getByText(/^Nothing was deleted/)).toBeVisible();
+  await context.setOffline(false);
+  await other.getByRole("button", { name: "Yes, delete this recipe" }).click();
+  await expect(other.getByRole("heading", { name: "No recipes saved yet" })).toBeVisible();
+  expect(await guard.leaks()).toEqual([]);
+  await context.close();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "No recipes saved yet" })).toBeVisible();
+});
+
+test("recipe: saved without a connection, or before recipes were stored online, it's sent later", async ({ page }) => {
+  await buyPro(page);
+  await page.route("**/api/recipes/save", (route) => route.abort());
+  await makeRecipe(page);
+  await expect(page.getByText("Saved in this browser only")).toBeVisible();
+  await page.unroute("**/api/recipes/save");
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => (JSON.parse(localStorage.getItem("recipes")!) as { recipes: { account?: string }[] }).recipes[0].account)).toMatch(/^sub_/);
+  await expect(page.getByText("Saved in this browser only")).toBeHidden();
+  await page.evaluate(() => localStorage.removeItem("recipes"));
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Weekly stock" })).toBeVisible();
 });
 
 test("recipe: needs Pro to save and to run", async ({ page }) => {
@@ -181,7 +228,7 @@ test("recipe and batch screens meet automated WCAG checks and fit a phone", asyn
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), label).toBe(true);
   };
   await check("choosing files");
-  await page.getByLabel("Choose files for Weekly stock").setInputFiles(asFiles({ "good.csv": first, "a-file-with-a-very-long-name-that-goes-on-and-on-and-on.csv": "a,b\n1,2\n" }));
+  await page.getByLabel("Choose files for Weekly stock").setInputFiles(asFiles({ "good.csv": stock, "a-file-with-a-very-long-name-that-goes-on-and-on-and-on.csv": "a,b\n1,2\n" }));
   await expect(results(page)).toBeVisible();
   await results(page).getByText("Look at the first rows").click();
   await expect(results(page).getByRole("region", { name: "After: first rows" })).toBeVisible();

@@ -33,10 +33,15 @@ export default defineConfig({
         NEXT_PUBLIC_CHECKOUT: "1",
         NEXT_PUBLIC_SITE_URL: "https://unmangled.com", // Whatever .env.local says.
         NEXT_TELEMETRY_DISABLED: "1",
+        // Google's public test keys. The tests never contact Google.
+        NEXT_PUBLIC_RECAPTCHA_SITE_KEY: "6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI",
+        RECAPTCHA_SECRET_KEY: "",
         STRIPE_SECRET_KEY: "sk_test_not_real",
         STRIPE_WEBHOOK_SECRET: "whsec_test_only",
         STRIPE_STUB_PORT: String(stripePort),
         LICENSE_SECRET: "only-for-tests-only-for-tests-only-for-tests",
+        SMTP_USER: "", // Test purchases must never send real email.
+        SMTP_PASS: "",
         STORE_DIR: mkdtempSync(join(tmpdir(), "licenses-")),
       },
       timeout: 120_000,

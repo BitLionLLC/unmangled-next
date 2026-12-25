@@ -13,7 +13,7 @@ export const POST = endpoint("checkout", ["plan", "from"], async ({ plan, from }
     mode: plan === "pass" ? "payment" : "subscription",
     line_items: [{ quantity: 1, price: priceId(plan, isTestMode()) }],
     metadata,
-    ...(plan === "pro" && { subscription_data: { metadata } }),
+    ...(plan === "pro" ? { subscription_data: { metadata } } : { payment_intent_data: { metadata } }),
     success_url: `${origin}/checkout/done?session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${origin}${back}`,
   });

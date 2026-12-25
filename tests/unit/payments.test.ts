@@ -1,16 +1,23 @@
 import { mkdtemp, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { createTransport } from "nodemailer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as activate } from "@/app/api/license/activate/route.api";
 import { POST as claim } from "@/app/api/license/claim/route.api";
 import { POST as refresh } from "@/app/api/license/refresh/route.api";
 import { POST as checkout } from "@/app/api/checkout/route.api";
 import { POST as portal } from "@/app/api/portal/route.api";
+import { POST as deleteRecipes } from "@/app/api/recipes/delete/route.api";
+import { POST as listRecipes } from "@/app/api/recipes/list/route.api";
+import { POST as saveRecipe } from "@/app/api/recipes/save/route.api";
 import { POST as webhook } from "@/app/api/stripe-webhook/route.api";
 import { newKey, normalizeKey, readToken } from "@/server/license";
 import { priceId } from "@/server/prices";
 import { FakeStripe } from "../fake-stripe";
+
+vi.mock("nodemailer", () => ({ createTransport: vi.fn() }));
+const sendMail = vi.fn();
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -23,9 +30,12 @@ beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "licenses-"));
   vi.unstubAllEnvs();
   vi.useRealTimers();
+  sendMail.mockReset();
+  vi.mocked(createTransport).mockReset().mockReturnValue({ sendMail } as never);
   for (const [name, value] of Object.entries({
     STRIPE_SECRET_KEY: "sk_test_x", STRIPE_WEBHOOK_SECRET: "whsec_test_only", STRIPE_STUB_PORT: String(fake.port),
     LICENSE_SECRET: "a-test-secret-that-is-long-enough-to-use", STORE_DIR: dir,
+    SMTP_USER: "sender@site.test", SMTP_PASS: "smtp-password",
   })) vi.stubEnv(name, value);
 });
 
@@ -218,6 +228,63 @@ describe("Pro", () => {
   });
 });
 
+describe("saved recipes", () => {
+  const recipe = { id: "0b5ad4a2-6f0e-4d7c-9a55-3f1f2f7c1a10", name: "Weekly", body: '{"version":1,"steps":[{"tool":"split"}]}' };
+  const licensed = async (plan: "pass" | "pro") => {
+    const { id } = await buy(plan);
+    return { id, ...(await post(claim, { session: id })).body } as { id: string; token: string; key: string };
+  };
+
+  it("are there on another device with the same license, and on nobody else's", async () => {
+    const { token, key } = await licensed("pro");
+    expect((await post(saveRecipe, { token, ...recipe })).status).toBe(200);
+    expect((await post(saveRecipe, { token, ...recipe })).status).toBe(200);
+    const other = (await post(activate, { key })).body.token;
+    expect((await post(listRecipes, { token: other })).body).toEqual({ recipes: [recipe] });
+    const stranger = await licensed("pro");
+    await post(deleteRecipes, { token: stranger.token, ids: recipe.id });
+    expect((await post(listRecipes, { token: stranger.token })).body).toEqual({ recipes: [] });
+    expect((await post(listRecipes, { token })).body.recipes).toHaveLength(1);
+    await post(deleteRecipes, { token: other, ids: recipe.id });
+    expect((await post(listRecipes, { token })).body).toEqual({ recipes: [] });
+  });
+
+  it("need Pro and a real token", async () => {
+    const pass = await licensed("pass");
+    expect((await post(saveRecipe, { token: pass.token, ...recipe })).status).toBe(422);
+    expect((await post(listRecipes, { token: "made.up" })).status).toBe(410);
+    expect((await post(deleteRecipes, { token: "made.up", ids: recipe.id })).status).toBe(410);
+  });
+
+  it("can still be deleted, but not read or added to, after the subscription ends", async () => {
+    const { id, token } = await licensed("pro");
+    await post(saveRecipe, { token, ...recipe });
+    const subscription = fake.get(fake.get(id).subscription);
+    subscription.status = "canceled";
+    await send(fake.event("customer.subscription.deleted", subscription));
+    expect((await post(listRecipes, { token })).status).toBe(410);
+    expect((await post(saveRecipe, { token, ...recipe })).status).toBe(410);
+    expect((await post(deleteRecipes, { token, ids: recipe.id })).status).toBe(200);
+    subscription.status = "active";
+    await send(fake.event("customer.subscription.updated", subscription));
+    expect((await post(listRecipes, { token })).body).toEqual({ recipes: [] });
+  });
+
+  it("are refused when they aren't recipes, are too long, or are too many", async () => {
+    const { token } = await licensed("pro");
+    const save = async (change: object) => (await post(saveRecipe, { token, ...recipe, ...change })).status;
+    for (const bad of [{ id: "x" }, { name: " " }, { name: "n".repeat(81) }, { body: "rows" }, { body: "null" }, { body: "{}" }, { file: "x" }]) expect(await save(bad)).toBe(400);
+    const long = (length: number) => JSON.stringify({ version: 1, steps: ['"'.repeat(length)] });
+    expect(await save({ body: long(19_000) })).toBe(200);
+    expect(await save({ body: long(21_000) })).toBe(413);
+    expect(await save({ body: long(90_000) })).toBe(413);
+    const id = (n: number) => recipe.id.slice(0, -3) + String(n).padStart(3, "0");
+    for (let n = 1; n < 100; n++) expect(await save({ id: id(n) })).toBe(200);
+    expect(await save({ id: id(100) })).toBe(409);
+    expect((await post(deleteRecipes, { token, ids: Array.from({ length: 100 }, (_, n) => id(n)).join() })).status).toBe(200);
+  });
+});
+
 describe("webhooks", () => {
   it("rejects a bad or old signature", async () => {
     const { event } = await buy("pass");
@@ -246,6 +313,76 @@ describe("webhooks", () => {
     expect((await send(event)).status).toBe(500);
     vi.stubEnv("STRIPE_SECRET_KEY", "sk_test_x");
     expect((await send(event)).text).toContain("done");
+    log.mockRestore();
+  });
+});
+
+describe("emails to the owner", () => {
+  const mails = () => sendMail.mock.calls.map(([mail]) => mail);
+
+  it("are sent once when a pass is bought", async () => {
+    const { event, session } = await buy("pass");
+    await send(event);
+    await send(event);
+    expect(mails()).toHaveLength(1);
+    expect(mails()[0]).toMatchObject({ to: "grant@thebitlion.com", from: { address: "sender@site.test" }, subject: "[Test] Unmangled: pass purchased" });
+    expect(mails()[0].text).toContain("$9.00");
+    expect(mails()[0].text).toContain(`https://dashboard.stripe.com/test/payments/${session.payment_intent}`);
+    expect(vi.mocked(createTransport).mock.calls[0][0]).toMatchObject({ secure: true, auth: { user: "sender@site.test", pass: "smtp-password" } });
+  });
+
+  it("are sent when Pro starts, fails to renew, and ends, but not in between", async () => {
+    const { event, session } = await buy("pro");
+    const sub = fake.get(session.subscription);
+    const invoice = fake.get(sub.latest_invoice);
+    await send(event);
+    await send(fake.event("invoice.paid", invoice));
+    await send(fake.event("invoice.payment_failed", { ...invoice, next_payment_attempt: Date.UTC(2027, 0, 5) / 1000 }));
+    sub.cancel_at_period_end = true;
+    await send(fake.event("customer.subscription.updated", sub));
+    sub.status = "canceled";
+    await send(fake.event("customer.subscription.deleted", { ...sub, cancellation_details: { reason: "payment_failed" } }));
+    expect(mails().map((m) => m.subject.split(": ")[1])).toEqual(["Pro subscription started", "Pro payment failed", "Pro subscription ended"]);
+    expect(mails()[1].text).toMatch(/\$15\.00[^]*January 5, 2027/);
+    expect(mails()[2].text).toContain("failed payment");
+  });
+
+  it("are sent when a card is declined for a pass", async () => {
+    const { session } = await buy("pass");
+    const payment = fake.get(session.payment_intent);
+    await send(fake.event("payment_intent.payment_failed", { ...payment, last_payment_error: { code: "card_declined", decline_code: "insufficient_funds" } }));
+    expect(mails()[0].subject).toContain("pass payment failed");
+    expect(mails()[0].text).toContain("insufficient_funds");
+  });
+
+  it("wait for the money when a payment method is slow", async () => {
+    const { session } = await buy("pass");
+    await send(fake.event("checkout.session.completed", { ...session, payment_status: "unpaid" }));
+    expect(mails()).toHaveLength(0);
+    await send(fake.event("checkout.session.async_payment_succeeded", session));
+    expect(mails()).toHaveLength(1);
+  });
+
+  it("aren't sent for another app's sales, and never include the buyer", async () => {
+    const mine = await buy("pass");
+    await send({ ...mine.event, data: { object: { ...mine.session, customer_details: { email: "buyer@example.test", name: "Pat Buyer" } } } });
+    expect(JSON.stringify(mails())).not.toMatch(/buyer/i);
+    const { event, session } = await buy("pass");
+    session.metadata = {};
+    await send(event);
+    await send(fake.event("payment_intent.payment_failed", { ...fake.get(session.payment_intent), metadata: {} }));
+    expect(mails()).toHaveLength(1);
+  });
+
+  it("can fail, or be left unset, without affecting the purchase", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    sendMail.mockRejectedValue(Object.assign(new Error("535 smtp-password rejected"), { code: "EAUTH" }));
+    const { id, event } = await buy("pass");
+    expect(await send(event)).toMatchObject({ status: 200 });
+    expect((await post(claim, { session: id })).status).toBe(200);
+    vi.stubEnv("SMTP_PASS", "");
+    expect((await send((await buy("pass")).event)).status).toBe(200);
+    expect(log.mock.calls).toEqual([["[notify]", "Error EAUTH"], ["[notify]", "SMTP_PASS is not set"]]);
     log.mockRestore();
   });
 });

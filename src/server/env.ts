@@ -20,6 +20,8 @@ export function convexSettings() {
   if (!url) throw new SetupError("CONVEX_URL is not set");
   return { url, secret: need("CONVEX_SERVER_SECRET") };
 }
+export const smtpSettings = () => ({ user: need("SMTP_USER"), pass: need("SMTP_PASS") });
+export const recaptchaSecret = () => need("RECAPTCHA_SECRET_KEY");
 export const webhookSecret = () => need("STRIPE_WEBHOOK_SECRET");
 
 function stripeKey() {

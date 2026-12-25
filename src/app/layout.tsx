@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Copyright } from "@/components/Copyright";
+import { SeparateAbout } from "@/components/SeparateAbout";
 import { ClearMyData } from "@/components/license/Housekeeping";
 import { site } from "@/config/site";
 import "./globals.css";
@@ -25,6 +27,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body className="flex min-h-dvh flex-col">
+        <SeparateAbout />
         <a href="#main" className="btn btn-main sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2">
           Skip to content
         </a>
@@ -38,8 +41,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           <nav aria-label="Main" className="flex flex-wrap gap-x-6">
             <Link href="/#tools" className="inline-flex min-h-8 items-center">All tools</Link>
             <Link href="/recipes" className="inline-flex min-h-8 items-center">Recipes</Link>
+            <Link href="/blog" className="inline-flex min-h-8 items-center">Blog</Link>
             <Link href="/pricing" className="inline-flex min-h-8 items-center">Pricing</Link>
             <Link href="/privacy" className="inline-flex min-h-8 items-center">Privacy</Link>
+            <Link href="/about" className="inline-flex min-h-8 items-center">About</Link>
           </nav>
         </header>
         <main id="main" className="mx-auto w-full max-w-5xl grow px-4 pt-6 pb-20 sm:px-6">
@@ -47,7 +52,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         </main>
         <footer className="border-t border-rule">
           <div className="mx-auto flex max-w-5xl flex-wrap justify-between gap-x-8 gap-y-2 px-4 py-6 text-quiet sm:px-6">
-            <p>{site.promise}</p>
+            <div>
+              <p>{site.promise}</p>
+              <Copyright />
+            </div>
             <ClearMyData />
           </div>
         </footer>

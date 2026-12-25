@@ -29,6 +29,9 @@ The browser tests make their own build with test settings. If you deploy from yo
 
 - `src/config/site.ts`: name, prices, free row limit, technical limits
 - `src/config/tools.ts`: page addresses, titles, and descriptions
+- `src/config/posts.ts`: the blog's articles
+- `src/config/questions.ts`: the "Common questions" on each tool's page
+- `src/config/cards.ts`: what the share pictures show
 - `NEXT_PUBLIC_SITE_URL`: the real domain, used in canonical links and the sitemap
 - `NEXT_PUBLIC_CHECKOUT=1`: turns on the buy buttons. Set it once Stripe is ready, then rebuild.
 - `.env.example` lists every setting
@@ -36,18 +39,20 @@ The browser tests make their own build with test settings. If you deploy from yo
 ## How privacy is enforced
 
 1. All file work happens in Web Workers: one for the tools, and one that draws PDF previews. Their scripts are served with `connect-src 'none'`, so the browser blocks every request they try to make.
-2. Pages get `default-src 'none'` and may only connect to this site. The headers are in `netlify.toml`. `scripts/csp-hashes.mjs` allows only the exact inline scripts in each page.
+2. Pages get `default-src 'none'` and may only connect to this site. Only `/about`, which has no file tools, may also load reCAPTCHA. The headers are in `netlify.toml`. `scripts/csp-hashes.mjs` allows only the exact inline scripts in each page.
 3. ESLint bans `console` in `src`, and network calls in the processing code.
 4. Worker errors are replaced with fixed text, because an original message could quote a cell.
 5. Every tool test in the browser runs under `tests/e2e/guard.ts`. It fails if marked data shows up in a URL, header, body, or the console. Tests also leak on purpose to prove that the guard notices.
 
 The only code that sends anything to the server is `src/lib/api.ts`. It accepts a plan, a page address, a checkout
-session, a license key, or a token.
+session, a license key, a token, a recipe, or what someone types into the contact form. A recipe is the one thing that says anything about a file: when a Pro
+subscriber chooses to save one, its settings and column names are sent. Rows and file names never are. If that changes,
+change the privacy page too.
 
 ## How it ships
 
 The production build is a folder of static files (`out/`) that Netlify's CDN serves directly, plus one small function for
-payments. Netlify's Next.js runtime is switched off on purpose: it can re-render a page on demand, and a re-rendered page
+payments and saved recipes. Netlify's Next.js runtime is switched off on purpose: it can re-render a page on demand, and a re-rendered page
 wouldn't have its strict script policy. API files are named `route.api.ts` so that the static build leaves them out. After
 adding one, list it in `netlify/functions/api.mts`. Never answer with 403 or 404 from an endpoint: Netlify's proxy can replace
 those with its own page.
@@ -76,17 +81,43 @@ How it works:
 - After a failed renewal, Pro works for 3 more days while Stripe retries the card.
 - A full refund ends access. A partial refund doesn't. Refunding Pro doesn't cancel the subscription, so cancel it too.
 
+## Emails about sales
+
+`src/server/notify.ts` emails the owner when a pass is bought, a Pro subscription starts or ends, or a payment fails. It
+sends through Google Workspace with `SMTP_USER` and `SMTP_PASS`, which should be an app password. The owner's address is at
+the top of that file. Emails about test purchases start with `[Test]`.
+
+- A subscription "ends" when access does. Canceling at the end of the month sends the email then, not right away.
+- The buyer's name and email address are left out, because the privacy page says only Stripe handles them. The email links to the purchase in Stripe.
+- If an email can't be sent, the server log says so and it isn't tried again. Licenses are never held up by it.
+
+## Contact form
+
+`/about` has a contact form, and a button that shows the owner's email address. Both need a reCAPTCHA v2 answer, which
+`src/server/recaptcha.ts` checks with Google. The form's email goes to the owner through the same settings as the sales
+emails, with the visitor's address as the reply address. The owner's address is never in the page or its scripts.
+
+1. At [google.com/recaptcha/admin](https://www.google.com/recaptcha/admin), make a key of type v2, "I'm not a robot" checkbox, for your domain.
+2. Set `NEXT_PUBLIC_RECAPTCHA_SITE_KEY` and `RECAPTCHA_SECRET_KEY`, then rebuild. Without the site key the page says the form isn't set up.
+
+For development, use [Google's public test keys](https://developers.google.com/recaptcha/docs/faq). Never use them on the
+live site, because they accept everyone.
+
+Google's script loads only when a visitor starts the form or asks for the address. `/about` has its own security policy, and
+`src/components/SeparateAbout.tsx` makes links to and from it load in full, so the script can't stay behind on a tool's page.
+
 ## Convex
 
-Convex stores licenses and nothing else: what was bought, when it ends, the Stripe IDs, and a hash of each license key.
-Files, file names, email addresses, and card details never go there. The tables are in `convex/schema.ts`.
+Convex stores two things. Licenses: what was bought, when it ends, the Stripe IDs, and a hash of each license key. And
+saved recipes: a name, settings, and column names, under the ID of the Pro subscription. Files, rows, file names, email
+addresses, and card details never go there. The tables are in `convex/schema.ts`.
 
 1. Run `npx convex dev --once`. It adds the deployment's address to `.env.local`.
 2. Make a secret with `openssl rand -base64 36`. Add it to `.env.local` as `CONVEX_SERVER_SECRET`.
 3. Set the same value on Convex with `npx convex env set CONVEX_SERVER_SECRET`, which asks for it.
 4. After changing anything in `convex/`, run `npx convex dev --once` again, or keep `npx convex dev` running.
 
-Convex functions have public addresses, so every function in `convex/licenses.ts` checks that secret. Only
+Convex functions have public addresses, so every function checks that secret (`convex/access.ts`). Only
 `src/server/store.ts` calls them. The browser never does, and the security policy would block it. Test and live
 purchases are kept apart. The tests don't need Convex: they use a mock of it, or a folder when `STORE_DIR` is set.
 
@@ -103,8 +134,16 @@ purchases are kept apart. The tests don't need Convex: they use a mock of it, or
 curl -s https://<your domain>/ | grep -o '/_next/static/[^"]*\.js' | head -1 | xargs -I{} curl -sI https://<your domain>{} | grep -io "connect-src 'none'"
 ```
 
-Leave Netlify's own analytics, snippet injection, and deploy preview toolbar off. The security policy blocks them, and
-they would break the "no trackers" promise. Deploy previews use whichever Convex
+7. Confirm that the About page gets its own policy. Netlify doesn't document which rule wins when two match. This must print one line, and it must mention `recaptcha`. Then send yourself a message.
+
+```bash
+curl -sI https://<your domain>/about | grep -i content-security-policy
+```
+
+To count visits, use only Netlify's server-side analytics. It reads request logs and adds nothing to the page. Leave Real
+User Metrics, snippet injection, and the deploy preview toolbar off. They add scripts, which the security policy is there
+to block and which would break the "no trackers" promise. The privacy page describes the visit counts, so change it if
+how you count changes. Deploy previews use whichever Convex
 deployment their `CONVEX_URL` names, so give them the development one.
 
 ## Layout
@@ -116,8 +155,8 @@ src/lib/edi/      splits X12 files, and the plain-English labels
 src/lib/recipes/  steps that fit other files, the engine that runs them, and saved recipes
 src/lib/tools/    one module per tool: analyze, preview, run (no UI)
 src/lib/worker/   the worker and its client
-src/server/       Stripe, licenses, and storage
-convex/           license tables and the functions that read and write them
+src/server/       Stripe, licenses, recipes, storage, reCAPTCHA, and emails
+convex/           license and recipe tables, and the functions that read and write them
 src/app/api/      small endpoints that use src/server
 netlify/functions/api.mts   serves those endpoints in production
 src/components/tool/   shared interface, plus one small file per tool
@@ -125,13 +164,24 @@ src/app/<slug>/   one page per problem
 tests/fixtures.ts test files, built in code so line endings and encodings stay exact
 ```
 
+## Search and sharing
+
+- `pageMetadata` in `src/lib/seo.ts` makes the title, description, canonical link, and share tags. Every page uses it.
+- `src/app/share/[file]/route.tsx` draws one 1200 × 630 picture for each entry in `src/config/cards.ts` during the build.
+  It isn't an `opengraph-image.tsx`, because the static build saves those without `.png` and Netlify would send them with the wrong type.
+- The card fonts come from `@fontsource/*` version 5. Version 6 has no WOFF files, which the card renderer needs.
+- The sitemap, the feed at `/blog/feed.xml`, and the links between tools and articles come from the config files.
+
+To add an article, add it to `src/config/posts.ts`, then write `src/app/blog/<slug>/page.tsx` with `PostPage`. Set `updated` only
+when the advice changes. `tests/e2e/pages.spec.ts` checks lengths, pictures, links, and accessibility.
+
 ## Adding a tool
 
 1. Add its ID, address, and text to `src/config/tools.ts`.
 2. Write `src/lib/tools/<name>.ts` with the `Tool` interface from `types.ts`. `analyze` reads the file once, `preview` must be instant, and `run` writes the output and its summary.
 3. Register it in `src/lib/worker/handle.ts`. If something can stop a download, say so in `src/lib/tools/blocked.ts`.
 4. Describe its interface in `src/components/tool/<Name>Tool.tsx`, pass that to `ToolShell`, and list it in `all.ts`. Add the tool to a group in `toolGroups`.
-5. Add its rule to `src/lib/recipes/steps.ts`, so its settings work in batches and recipes. See below.
+5. Add its questions to `questions.ts` and its share picture to `cards.ts`. Add its rule to `src/lib/recipes/steps.ts`, so its settings work in batches and recipes. See below.
 6. Add the page in `src/app/<slug>/page.tsx` using `ToolPage`.
 7. Add fixtures and tests: normal, broken, empty, and large. Add the page to the lists in `tests/e2e/pages.spec.ts` and `privacy.spec.ts`.
 
@@ -153,9 +203,12 @@ Each tool has a rule in `steps.ts` with three parts:
 - `fit` turns the step into settings for a new file. If the file raises a question the step doesn't answer, throw a `UserError`. That file is then stopped, nothing is made for it, and the others go on. If something merely works out differently, add a note.
 - `describe` says what the step does in plain English.
 
-A pass or Pro unlocks batches. They are free in the two tools that are always free. Recipes need Pro. They are kept in
-localStorage under `recipes`, and hold settings and column names, never rows or file names. If you change the shape of a
-step, raise `VERSION` in `store.ts` and convert the old ones, or saved recipes will disappear from view.
+A pass or Pro unlocks batches. They are free in the two tools that are always free. Recipes need Pro. They are
+stored in Convex with the subscription, and hold settings and column names, never rows or file names. Each browser keeps a
+copy in localStorage under `recipes`, which is what the page shows and runs, so recipes work offline.
+`src/lib/recipe-sync.ts` keeps the two together each time the recipes page opens. A recipe that couldn't be sent stays in the
+browser and is sent then. If you change the shape of a step, raise `VERSION` in `store.ts` and convert the old ones, both
+from localStorage and from the server, or saved recipes will disappear from view.
 
 ## EDI labels
 
@@ -194,7 +247,8 @@ reports line numbers. PapaParse is still used in the tests: the two must agree o
 
 - Batches and recipes take up to 100 files at once, and hold all the results in memory until the page is closed or something changes.
 - Merging and comparing can't be part of a recipe. Rows picked by hand as duplicates apply to the open file only.
-- Recipes stay in one browser. There is no export, and clearing the browser's site data deletes them.
+- Recipes belong to one subscription. After subscribing again, they move to the new one only from a browser that still has a copy.
+- Stored recipes are kept after a subscription ends, until the subscriber deletes them. Nothing removes them on a schedule.
 - Merging takes up to 50 files. Comparing holds a fingerprint of every cell in memory and stops at 80 million cells.
 - Older encodings are guessed from the text, and the visitor is asked to check. Garbled text is repaired only for UTF-8 read as Windows-1252.
 - Month names are read in English only.

@@ -18,7 +18,9 @@ for (const file of files) {
     if (/\ssrc=/.test(attrs) || /type="application\/(ld\+)?json"/.test(attrs)) continue;
     hashes.add(`'sha256-${createHash("sha256").update(body).digest("base64")}'`);
   }
-  const csp = `script-src 'self' ${[...hashes].join(" ")}; object-src 'none'; base-uri 'none'`;
+  // The same addresses as recaptchaScripts in security-headers.ts.
+  const recaptcha = file === "about.html" ? " https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/" : "";
+  const csp = `script-src 'self'${recaptcha} ${[...hashes].join(" ")}; object-src 'none'; base-uri 'none'`;
   const out = html.replace(/<head>/, `<head><meta ${MARK} http-equiv="Content-Security-Policy" content="${csp}"/>`);
   if (out === html) throw new Error(`Could not find <head> in ${file}`);
   await writeFile(path, out);

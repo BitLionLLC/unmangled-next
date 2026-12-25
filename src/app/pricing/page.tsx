@@ -1,15 +1,16 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { BuyButton } from "@/components/license/BuyButton";
 import { LicensePanel } from "@/components/license/LicensePanel";
 import { limits, site } from "@/config/site";
 import { formatCount } from "@/lib/format";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Pricing",
+export const metadata = pageMetadata({
+  title: `Pricing: free checks, a $${site.pass.priceUsd} pass, or Pro`,
   description: `Checking and previewing are free. A ${site.pass.hours}-hour pass is $${site.pass.priceUsd}, and Pro is $${site.pro.priceUsd} per month.`,
-  alternates: { canonical: "/pricing" },
-};
+  path: "/pricing",
+  card: "pricing",
+});
 
 export default function Page() {
   return (

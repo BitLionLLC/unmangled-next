@@ -4,19 +4,11 @@
  * that only that function knows.
  */
 import { v } from "convex/values";
-import { env, mutation, query, type QueryCtx } from "./_generated/server";
+import { mutation, query, type QueryCtx } from "./_generated/server";
+import { authorize, caller } from "./access";
 import { purchase } from "./schema";
 
-const caller = { secret: v.string(), live: v.boolean() };
 const stored = v.object({ ...purchase, keys: v.number() });
-
-function authorize(secret: string) {
-  const expected = env.CONVEX_SERVER_SECRET;
-  if (!expected || expected.length < 32) throw new Error("CONVEX_SERVER_SECRET is not set on this Convex deployment");
-  let different = expected.length ^ secret.length;
-  for (let i = 0; i < expected.length; i++) different |= expected.charCodeAt(i) ^ secret.charCodeAt(i);
-  if (different) throw new Error("Not allowed");
-}
 
 const find = (ctx: QueryCtx, live: boolean, ref: string) =>
   ctx.db

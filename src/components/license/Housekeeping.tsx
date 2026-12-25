@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { plural } from "@/lib/format";
 import { refreshLicense } from "@/lib/license";
-import { deleteAllRecipes, useRecipes } from "@/lib/recipes/store";
+import { deleteRecipes, STILL_STORED } from "@/lib/recipe-sync";
+import { useRecipes } from "@/lib/recipes/store";
 import { CLEAR_EVENT, clearWork, removeExpiredWork } from "@/lib/work";
 
 /** Runs on every page: deletes saved work after 24 hours, and renews a license if there is one. */
@@ -19,6 +20,10 @@ export function ClearMyData() {
     await clearWork();
     setMessage("Cleared. No file is open or saved in this browser. A license or saved recipes, if you have any, are still here.");
   };
+  const clearRecipes = async () => {
+    const { problem, onlyHere } = await deleteRecipes(recipes.map((r) => r.id));
+    setMessage(problem ?? (onlyHere ? STILL_STORED : "Your recipes are deleted too, here and from our server. A license, if you have one, is still here."));
+  };
   return (
     <div>
       <button type="button" className="btn-link" onClick={() => void clear()}>
@@ -29,10 +34,7 @@ export function ClearMyData() {
         <button
           type="button"
           className="btn-link"
-          onClick={() => {
-            deleteAllRecipes();
-            setMessage("Your recipes are deleted too. A license, if you have one, is still here.");
-          }}
+          onClick={() => void clearRecipes()}
         >
           {`Also delete my ${plural(recipes.length, "saved recipe")}`}
         </button>

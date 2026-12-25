@@ -1,5 +1,6 @@
 import type Stripe from "stripe";
 import { site } from "@/config/site";
+import { noticeFor, sendNotice } from "./notify";
 import type { Store } from "./store";
 
 export type Plan = "pass" | "pro";
@@ -99,9 +100,9 @@ async function syncPayment(stripe: Stripe, store: Store, paymentIntent: string) 
   await syncInvoice(stripe, store, await stripe.invoices.retrieve(invoiceId));
 }
 
-async function syncInvoice(stripe: Stripe, store: Store, invoice: Stripe.Invoice) {
+async function syncInvoice(stripe: Stripe, store: Store, invoice: Stripe.Invoice): Promise<Entitlement | null> {
   const subscription = idOf(invoice.parent?.subscription_details?.subscription);
-  if (subscription) await syncSubscription(stripe, store, subscription);
+  return subscription ? syncSubscription(stripe, store, subscription) : null;
 }
 
 /** Subscribe the Stripe webhook to exactly these. */
@@ -113,24 +114,31 @@ export const webhookEvents = [
   "customer.subscription.deleted",
   "invoice.paid",
   "invoice.payment_failed",
+  "payment_intent.payment_failed",
   "charge.refunded",
 ] as const;
 
 export async function handleEvent(stripe: Stripe, store: Store, event: Stripe.Event): Promise<"done" | "duplicate"> {
   if (await store.hasEvent(event.id)) return "duplicate";
+  /** Whether the event is about this app. The Stripe account may sell other things too. */
+  let ours = false;
   switch (event.type) {
     case "checkout.session.completed":
     case "checkout.session.async_payment_succeeded":
     case "checkout.session.async_payment_failed":
-      await syncCheckout(stripe, store, event.data.object.id);
+      ours = (await syncCheckout(stripe, store, event.data.object.id)) !== null;
       break;
     case "customer.subscription.updated":
     case "customer.subscription.deleted":
-      await syncSubscription(stripe, store, event.data.object.id);
+      ours = (await syncSubscription(stripe, store, event.data.object.id)) !== null;
       break;
     case "invoice.paid":
     case "invoice.payment_failed":
-      await syncInvoice(stripe, store, event.data.object);
+      ours = (await syncInvoice(stripe, store, event.data.object)) !== null;
+      break;
+    case "payment_intent.payment_failed":
+      // Changes no license. Only passes carry the tag here; Pro sends invoice.payment_failed.
+      ours = event.data.object.metadata?.app === APP_TAG;
       break;
     case "charge.refunded": {
       const payment = idOf(event.data.object.payment_intent);
@@ -142,5 +150,7 @@ export async function handleEvent(stripe: Stripe, store: Store, event: Stripe.Ev
   }
   // Marked only after success, so an event that failed is handled again when Stripe retries.
   await store.addEvent(event.id);
+  const notice = ours ? noticeFor(event) : null;
+  if (notice) await sendNotice(notice);
   return "done";
 }
