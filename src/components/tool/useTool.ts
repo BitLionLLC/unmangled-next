@@ -4,10 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ToolId } from "@/config/tools";
 import { CancelledError } from "@/lib/errors";
 import { takeHandOff } from "@/lib/handoff";
+import type { Step } from "@/lib/recipes/steps";
 import { CLEAR_EVENT, clearWork, loadWork } from "@/lib/work";
 import type { ExportResult, OutputFile, Summary } from "@/lib/tools/types";
 import { request, type Running, warmWorker } from "@/lib/worker/client";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
+import { type Ready, save } from "./downloads";
 
 export interface Loaded<Report, Options, Preview> {
   files: File[];
@@ -23,12 +25,20 @@ export interface Busy {
 }
 
 export interface Delivered {
-  files: (OutputFile & { url: string })[];
+  files: Ready[];
   summary: Summary;
 }
 
 const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Your original file is untouched.";
+
+interface Start<Options> {
+  saved?: Options;
+  previous?: Options;
+  passedOn?: boolean;
+  extra?: File[];
+  before?: Step[];
+}
 
 export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: (report: Report, previous?: Options) => Options, least = 1) {
   const [loaded, setLoaded] = useState<Loaded<Report, Options, Preview> | null>(null);
@@ -36,6 +46,10 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   const [pending, setPending] = useState<File[]>([]);
   /** The waiting file came from another tool, so it is newer than whatever joins it. */
   const [passedOn, setPassedOn] = useState(false);
+  /** More files that will get the same settings. */
+  const [extra, setExtra] = useState<File[]>([]);
+  /** Steps in other tools that made the open file. */
+  const [before, setBefore] = useState<Step[]>([]);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
@@ -71,12 +85,15 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   }, []);
 
   const load = useCallback(
-    async (files: File[], read: AnalyzeOptions = {}, start: { saved?: Options; previous?: Options; passedOn?: boolean } = {}) => {
+    async (files: File[], read: AnalyzeOptions = {}, start: Start<Options> = {}) => {
       const mine = ++turn.current;
       dropResults();
       setRestored(start.saved !== undefined);
       setPending(files);
       setPassedOn(start.passedOn ?? false);
+      // Reading the same file another way keeps both of these.
+      if (!start.previous || start.extra) setExtra(start.extra ?? []);
+      if (!start.previous || start.before) setBefore(start.before ?? []);
       if (files.length < least) return setLoaded(null);
       // Reading the same files another way keeps the screen in place while the work runs.
       setLoaded((now) => (start.previous && now ? { ...now, read } : null));
@@ -159,6 +176,8 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     dropResults();
     setLoaded(null);
     setPending([]);
+    setExtra([]);
+    setBefore([]);
     setError(null);
   }, [dropResults]);
 
@@ -166,10 +185,10 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     warmWorker();
     let gone = false;
     const timer = setTimeout(() => {
-      const file = takeHandOff(tool);
-      if (file) return void load([file], {}, { passedOn: true });
+      const passed = takeHandOff(tool);
+      if (passed) return void load([passed.file], {}, { passedOn: true, before: passed.steps });
       void loadWork(tool).then((work) => {
-        if (work && !gone) void load(work.files, work.read, { saved: work.options as Options });
+        if (work && !gone) void load(work.files, work.read, { saved: work.options as Options, extra: work.extra, before: work.before });
       });
     });
     return () => {
@@ -186,12 +205,5 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     return () => window.removeEventListener(CLEAR_EVENT, reset);
   }, [reset]);
 
-  return { restored, loaded, pending, passedOn, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
-}
-
-function save({ url, name }: { url: string; name: string }) {
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = name;
-  link.click();
+  return { restored, loaded, pending, passedOn, extra, setExtra, before, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
 }

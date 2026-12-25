@@ -92,7 +92,7 @@ function Preview({ report, preview }: { report: EncodingReport; preview: Encodin
   );
 }
 
-const ui: ToolUi<EncodingReport, EncodingOptions, EncodingPreview> = {
+export const encodingUi: ToolUi<EncodingReport, EncodingOptions, EncodingPreview> = {
   id: "encoding",
   sample,
   initialOptions: (_, previous) => previous ?? { repair: true, bom: true, exact: false },
@@ -128,10 +128,9 @@ const ui: ToolUi<EncodingReport, EncodingOptions, EncodingPreview> = {
   },
   Settings,
   Preview,
-  blocked: () => null,
   outputRows: (r) => r.facts.rows,
   rowsNoun: "rows as UTF-8",
   next: () => ({ to: "zeros", text: "Opening this in Excel? Make a workbook that keeps ZIP codes and long IDs intact.", pass: "result" }),
 };
 
-export const EncodingTool = () => <ToolShell ui={ui} />;
+export const EncodingTool = () => <ToolShell ui={encodingUi} />;

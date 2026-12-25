@@ -91,7 +91,7 @@ function Preview({ report, preview }: { report: ZerosReport; preview: ZerosPrevi
   );
 }
 
-const ui: ToolUi<ZerosReport, ZerosOptions, ZerosPreview> = {
+export const zerosUi: ToolUi<ZerosReport, ZerosOptions, ZerosPreview> = {
   id: "zeros",
   sample,
   initialOptions: (report) => ({
@@ -124,7 +124,6 @@ const ui: ToolUi<ZerosReport, ZerosOptions, ZerosPreview> = {
   ],
   Settings,
   Preview,
-  blocked: (r) => r.blocked,
   outputRows: ({ facts }) => facts.rows,
   rowsNoun: "rows as an Excel file",
   next: (r) =>
@@ -133,4 +132,4 @@ const ui: ToolUi<ZerosReport, ZerosOptions, ZerosPreview> = {
       : { to: "split", text: "Need smaller pieces for an import? Split the same CSV, with the header in every file.", pass: "original" },
 };
 
-export const ZerosTool = () => <ToolShell ui={ui} />;
+export const ZerosTool = () => <ToolShell ui={zerosUi} />;

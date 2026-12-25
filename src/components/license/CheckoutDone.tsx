@@ -64,7 +64,7 @@ export function CheckoutDone() {
         <h1 className="text-3xl">{license?.plan === "pro" ? "Pro is active" : "Your pass is active"}</h1>
         {license && (
           <p role="status" className="mt-3 max-w-[60ch]">
-            {license.plan === "pass" ? `Downloads have no row limit until ${when(license.expiresAt)}. It won’t renew.` : "Downloads have no row limit. You can cancel at any time from the Pricing page."}
+            {license.plan === "pass" ? `Until ${when(license.expiresAt)}, downloads have no row limit and you can fix several files at once. It won’t renew.` : "Downloads have no row limit, you can fix several files at once, and you can save recipes. You can cancel at any time from the Pricing page."}
           </p>
         )}
       </div>

@@ -97,3 +97,23 @@ test("the document tools stay responsive with 200,000 records", async ({ page },
     await rm(path);
   }
 });
+
+test("a batch of large files doesn't freeze the page", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  await page.goto("/pricing");
+  await page.getByRole("button", { name: "Buy a pass for $9" }).click();
+  await page.getByRole("button", { name: "Pay", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Your pass is active" })).toBeVisible();
+  const paths = [1, 2, 3].map((n) => info.outputPath(`big-${n}.csv`));
+  await Promise.all(paths.map((path) => writeFile(path, largeCsv(200_000, CANARY))));
+  await openTool(page, "/remove-duplicate-rows-from-csv");
+  await page.getByLabel("Choose a CSV file").setInputFiles(paths);
+  await expect(diagnosis(page)).toBeVisible({ timeout: 30_000 });
+  await longestPause(page);
+  await page.getByRole("button", { name: "Fix all 3 files" }).click();
+  await expect(page.getByRole("heading", { name: "All 3 files are ready" })).toBeVisible({ timeout: 60_000 });
+  const pause = await longestPause(page);
+  process.stdout.write(`      batch of 3 files: longest pause ${pause} ms\n`);
+  expect(pause).toBeLessThan(100);
+  await Promise.all(paths.map((path) => rm(path)));
+});

@@ -1,15 +1,22 @@
 import type { ToolId } from "@/config/tools";
+import type { Step } from "./recipes/steps";
 
 /** Carries a file from one tool to the next in memory. Gone on reload, by design. */
-let waiting: { to: ToolId; file: File } | null = null;
+interface HandOff {
+  to: ToolId;
+  file: File;
+  /** The steps that made this file, so the whole chain can be saved as a recipe. */
+  steps: Step[];
+}
+let waiting: HandOff | null = null;
 
-export function handOff(to: ToolId, file: File) {
-  waiting = { to, file };
+export function handOff(to: ToolId, file: File, steps: Step[]) {
+  waiting = { to, file, steps };
 }
 
-export function takeHandOff(tool: ToolId): File | null {
+export function takeHandOff(tool: ToolId): HandOff | null {
   if (waiting?.to !== tool) return null;
-  const { file } = waiting;
+  const taken = waiting;
   waiting = null;
-  return file;
+  return taken;
 }

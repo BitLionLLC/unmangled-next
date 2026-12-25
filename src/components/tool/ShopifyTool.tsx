@@ -153,7 +153,7 @@ function Preview({ report, preview }: { report: ShopifyReport; preview: ShopifyP
   );
 }
 
-const ui: ToolUi<ShopifyReport, ShopifyOptions, ShopifyPreview> = {
+export const shopifyUi: ToolUi<ShopifyReport, ShopifyOptions, ShopifyPreview> = {
   id: "shopify",
   sample,
   initialOptions: (_, previous) =>
@@ -183,7 +183,6 @@ const ui: ToolUi<ShopifyReport, ShopifyOptions, ShopifyPreview> = {
   },
   Settings,
   Preview,
-  blocked: (r) => (r.missingTitle ? "Add a Title column first. Without one there’s nothing Shopify can import." : null),
   outputRows: (r) => r.facts.rows,
   rowsNoun: "product rows",
   next: (r) =>
@@ -192,4 +191,4 @@ const ui: ToolUi<ShopifyReport, ShopifyOptions, ShopifyPreview> = {
       : { to: "compare", text: "Updating products you already sell? Compare this with your latest Shopify export before you import.", pass: "result" },
 };
 
-export const ShopifyTool = () => <ToolShell ui={ui} />;
+export const ShopifyTool = () => <ToolShell ui={shopifyUi} />;

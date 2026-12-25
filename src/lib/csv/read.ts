@@ -54,6 +54,19 @@ export async function readSample(blob: Blob, plan: ReadPlan) {
   return sampleRecords(await readStart(blob, plan.encoding), plan.delimiter, blob.size <= 200_000);
 }
 
+export interface Peek {
+  encodingGuessed: boolean;
+  columns: string[];
+  rows: string[][];
+}
+
+/** The headings and first rows, without reading the whole file. */
+export async function peek(blob: Blob, read: ReadOptions, ctx: Context, rows: number): Promise<Peek> {
+  const plan = await planRead(blob, read, ctx);
+  const [header, ...rest] = await readSample(blob, plan);
+  return { encodingGuessed: plan.encodingGuessed, columns: header?.cells ?? [], rows: rest.slice(0, rows).map((r) => r.cells) };
+}
+
 /** Picks the separator that gives the most rows the same number of columns, above one. */
 export function detectDelimiter(text: string): Delimiter {
   let best: Delimiter = ",";

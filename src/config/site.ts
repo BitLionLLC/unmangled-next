@@ -29,6 +29,9 @@ export const limits = {
   /** Values an XML export can hold in memory while the file is read. */
   xmlCells: 20_000_000,
   mergeFiles: 50,
+  batchFiles: 100,
+  /** Recipes saved in one browser. */
+  recipes: 100,
   splitFiles: 1_000,
   /** ZIP files without the ZIP64 extension stop at 4 GB; stay well clear. */
   zipBytes: 2_000_000_000,

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { call } from "@/lib/api";
 import { activate, forgetLicense, type LicenseView, useLicense } from "@/lib/license";
@@ -41,7 +42,7 @@ function Current({ license }: { license: LicenseView }) {
       {license.active ? (
         <p>
           <strong>{pass ? `Your pass is active until ${when(license.expiresAt)}.` : "Pro is active on this device."}</strong>{" "}
-          Downloads have no row limit.
+          Downloads have no row limit, and you can fix several files at once.{!pass && <> You can also save steps as <Link href="/recipes">recipes</Link>.</>}
         </p>
       ) : (
         <p className="text-was">

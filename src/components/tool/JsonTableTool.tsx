@@ -113,7 +113,7 @@ function Preview({ preview, options }: { options: JsonTableOptions; preview: Jso
   );
 }
 
-const ui: ToolUi<JsonTableReport, JsonTableOptions, JsonTablePreview> = {
+export const jsonTableUi: ToolUi<JsonTableReport, JsonTableOptions, JsonTablePreview> = {
   id: "jsontable",
   sample,
   reads: { name: "JSON", accept: ".json,.jsonl,.ndjson,.txt,application/json,text/plain", paste: "Paste your JSON", pastedAs: "pasted.json" },
@@ -132,7 +132,6 @@ const ui: ToolUi<JsonTableReport, JsonTableOptions, JsonTablePreview> = {
   settingsTitle: "Choose the layout",
   Settings,
   Preview,
-  blocked: (_, p) => p.blocked,
   outputRows: (_, p) => p.rows,
   rowsNoun: "rows",
   next: () => ({
@@ -143,4 +142,4 @@ const ui: ToolUi<JsonTableReport, JsonTableOptions, JsonTablePreview> = {
   }),
 };
 
-export const JsonTableTool = () => <ToolShell ui={ui} />;
+export const JsonTableTool = () => <ToolShell ui={jsonTableUi} />;

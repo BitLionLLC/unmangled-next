@@ -139,7 +139,7 @@ function Preview({
   );
 }
 
-const ui: ToolUi<DuplicatesReport, DuplicatesOptions, DuplicatesPreview> = {
+export const duplicatesUi: ToolUi<DuplicatesReport, DuplicatesOptions, DuplicatesPreview> = {
   id: "duplicates",
   sample,
   initialOptions: (_, previous) => ({ keep: previous?.keep ?? "first", picks: {}, exact: previous?.exact ?? false }),
@@ -161,10 +161,9 @@ const ui: ToolUi<DuplicatesReport, DuplicatesOptions, DuplicatesPreview> = {
   },
   Settings,
   Preview,
-  blocked: () => null,
   outputRows: (r) => r.facts.rows - r.duplicateRows,
   rowsNoun: "remaining rows",
   next: () => ({ to: "compare", text: "Have an earlier version of this list? See what changed since then.", pass: "result" }),
 };
 
-export const DuplicatesTool = () => <ToolShell ui={ui} />;
+export const DuplicatesTool = () => <ToolShell ui={duplicatesUi} />;

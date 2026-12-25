@@ -1,5 +1,6 @@
 import { limits } from "@/config/site";
 import { type ToolId, tools } from "@/config/tools";
+import type { Step } from "./recipes/steps";
 import type { AnalyzeOptions } from "./worker/protocol";
 
 /**
@@ -11,6 +12,10 @@ export interface SavedWork {
   files: File[];
   read: AnalyzeOptions;
   options: unknown;
+  /** More files that get the same settings. */
+  extra?: File[];
+  /** Steps that made the open file, when it came from another tool. */
+  before?: Step[];
 }
 
 const NOTE = "saved-work";
@@ -51,7 +56,7 @@ function withStore<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => 
   });
 }
 
-export const workSize = (work: SavedWork) => work.files.reduce((sum, file) => sum + file.size, 0);
+export const workSize = (work: SavedWork) => [...work.files, ...(work.extra ?? [])].reduce((sum, file) => sum + file.size, 0);
 
 /** Throws TooLargeToSave when the browser can't hold the file. */
 export async function saveWork(work: SavedWork): Promise<void> {

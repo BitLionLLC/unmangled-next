@@ -171,7 +171,7 @@ function Preview({ report, preview }: { report: ColumnsReport; preview: ColumnsP
   );
 }
 
-const ui: ToolUi<ColumnsReport, ColumnsOptions, ColumnsPreview> = {
+export const columnsUi: ToolUi<ColumnsReport, ColumnsOptions, ColumnsPreview> = {
   id: "columns",
   sample,
   initialOptions: (report) => ({
@@ -204,7 +204,6 @@ const ui: ToolUi<ColumnsReport, ColumnsOptions, ColumnsPreview> = {
   },
   Settings,
   Preview,
-  blocked: () => null,
   outputRows: ({ facts }, preview) => facts.rows - preview.toReview,
   rowsNoun: "corrected rows",
   next: (r) =>
@@ -213,4 +212,4 @@ const ui: ToolUi<ColumnsReport, ColumnsOptions, ColumnsPreview> = {
       : { to: "zeros", text: "Opening this in Excel? Make a workbook that keeps ZIP codes and long IDs intact.", pass: "result" },
 };
 
-export const ColumnsTool = () => <ToolShell ui={ui} />;
+export const ColumnsTool = () => <ToolShell ui={columnsUi} />;

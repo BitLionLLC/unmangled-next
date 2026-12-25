@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { site } from "@/config/site";
-import { toolList } from "@/config/tools";
+import { toolGroups, toolPath, tools } from "@/config/tools";
 import { formatCount } from "@/lib/format";
 
 export const metadata: Metadata = { alternates: { canonical: "/" } };
@@ -35,19 +35,25 @@ export default function Home() {
         </table>
       </div>
       <h2 id="tools" className="scroll-mt-6 text-2xl">What’s wrong with your file?</h2>
-      <ul className="mt-4 divide-y divide-rule rounded-lg border border-edge bg-sheet">
-        {toolList.map((tool) => (
-          <li key={tool.id} className="relative px-5 py-5 hover:bg-now-bg sm:px-6">
-            <h3 className="text-xl">
-              <Link href={`/${tool.slug}`} className="after:absolute after:inset-0">{tool.problem}</Link>
-            </h3>
-            <p className="mt-1 max-w-[68ch] text-quiet">{tool.summary}</p>
-          </li>
-        ))}
-      </ul>
+      {toolGroups.map((group) => (
+        <section key={group.name} className="mt-6">
+          <h3 className="mb-3 text-xl">{group.name}</h3>
+          <ul className="divide-y divide-rule rounded-lg border border-edge bg-sheet">
+            {group.tools.map((id) => (
+              <li key={id} className="relative px-5 py-5 hover:bg-now-bg sm:px-6">
+                <h4 className="text-xl">
+                  <Link href={toolPath(id)} className="after:absolute after:inset-0">{tools[id].problem}</Link>
+                </h4>
+                <p className="mt-1 max-w-[68ch] text-quiet">{tools[id].summary}</p>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
       <p className="mt-8 max-w-[68ch]">
         Checking and previewing are free for a file of any size. Downloads are free up to {formatCount(site.freeRows)} rows,
-        with no account. Fixing JSON and decoding Base64 are always free. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
+        with no account. Fixing JSON and decoding Base64 are always free. To fix several files at once, or do the same
+        steps every week, <Link href="/pricing">see the pass and Pro</Link>. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
       </p>
     </>
   );

@@ -134,7 +134,7 @@ function Preview({ report, preview }: { report: DatesReport; preview: DatesPrevi
   );
 }
 
-const ui: ToolUi<DatesReport, DatesOptions, DatesPreview> = {
+export const datesUi: ToolUi<DatesReport, DatesOptions, DatesPreview> = {
   id: "dates",
   sample,
   initialOptions: (_, previous) => previous ?? { style: "iso", order: {}, shortYears: "50", serials: "leave", exact: false },
@@ -162,15 +162,9 @@ const ui: ToolUi<DatesReport, DatesOptions, DatesPreview> = {
     }),
   Settings,
   Preview,
-  blocked: (r, preview) =>
-    !r.columns.length
-      ? "Choose which column holds dates first."
-      : preview.undecided.length
-        ? `Choose how to read the unclear dates in ${preview.undecided.map((i) => columnName(r.facts.columns, i)).join(" and ")} first. You can also leave them as they are.`
-        : null,
   outputRows: (r) => r.facts.rows,
   rowsNoun: "rows with matching dates",
   next: () => ({ to: "duplicates", text: "Rows that looked different only because of their dates may now match. Check for duplicates.", pass: "result" }),
 };
 
-export const DatesTool = () => <ToolShell ui={ui} />;
+export const DatesTool = () => <ToolShell ui={datesUi} />;

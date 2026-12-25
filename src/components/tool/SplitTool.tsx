@@ -148,7 +148,7 @@ function Preview({ report, options, preview }: { report: SplitReport; options: S
   );
 }
 
-const ui: ToolUi<SplitReport, SplitOptions, SplitPreview> = {
+export const splitUi: ToolUi<SplitReport, SplitOptions, SplitPreview> = {
   id: "split",
   sample,
   initialOptions: ({ facts }) => ({
@@ -175,7 +175,6 @@ const ui: ToolUi<SplitReport, SplitOptions, SplitPreview> = {
   ],
   Settings,
   Preview,
-  blocked: (_, preview) => preview.problem,
   outputRows: ({ facts }) => facts.rows,
   rowsNoun: "split rows",
   next: (r) =>
@@ -184,4 +183,4 @@ const ui: ToolUi<SplitReport, SplitOptions, SplitPreview> = {
       : { to: "zeros", text: "Opening these in Excel? Turn the first file into a workbook that keeps ZIP codes and long IDs intact.", pass: "result" },
 };
 
-export const SplitTool = () => <ToolShell ui={ui} />;
+export const SplitTool = () => <ToolShell ui={splitUi} />;

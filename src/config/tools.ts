@@ -71,7 +71,7 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaTitle: "CSV rows with the wrong number of columns: find and fix them",
     metaDescription:
       "See the exact CSV lines with too many or too few columns, find out why, and export a repaired file. Runs in your browser with no upload.",
-    related: ["split", "zeros"],
+    related: ["split", "zeros", "shopify"],
   },
   merge: {
     id: "merge",
@@ -82,7 +82,7 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaTitle: "Merge CSV files with different columns, without uploading them",
     metaDescription:
       "Combine CSVs whose columns differ in order, name, or number. Check how the columns line up before you download. Nothing is uploaded.",
-    related: ["duplicates", "compare", "columns"],
+    related: ["duplicates", "compare", "dates"],
   },
   compare: {
     id: "compare",
@@ -93,7 +93,7 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaTitle: "Compare two CSV files and see what changed",
     metaDescription:
       "Match two CSVs by a key column, in any row order, and list added rows, removed rows, and every changed value. Runs in your browser.",
-    related: ["duplicates", "merge", "split"],
+    related: ["duplicates", "merge", "shopify"],
   },
   dates: {
     id: "dates",
@@ -138,7 +138,7 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaTitle: "Nested JSON to Excel: choose how lists become rows",
     metaDescription:
       "Convert nested JSON to XLSX or CSV. Give each list item its own row, its own sheet, or one cell. Long IDs stay exact. Nothing is uploaded.",
-    related: ["json", "xml", "duplicates"],
+    related: ["json", "xml", "base64"],
   },
   xml: {
     id: "xml",
@@ -186,6 +186,13 @@ export const tools: Record<ToolId, ToolInfo> = {
     related: ["edi850", "compare", "xml"],
   },
 };
+
+/** The sections of the home page. */
+export const toolGroups: { name: string; tools: ToolId[] }[] = [
+  { name: "CSV and spreadsheets", tools: ["split", "zeros", "encoding", "duplicates", "columns", "merge", "compare", "dates", "shopify"] },
+  { name: "JSON, XML, and Base64", tools: ["json", "jsontable", "xml", "base64"] },
+  { name: "EDI orders and invoices", tools: ["edi850", "edi810"] },
+];
 
 export const toolList = Object.values(tools);
 export const toolPath = (id: ToolId) => `/${tools[id].slug}`;

@@ -5,5 +5,5 @@ import { toolList } from "@/config/tools";
 export const dynamic = "force-static";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return ["/", ...toolList.map((tool) => `/${tool.slug}`), "/pricing", "/privacy"].map((path) => ({ url: `${site.url}${path}` }));
+  return ["/", ...toolList.map((tool) => `/${tool.slug}`), "/recipes", "/pricing", "/privacy"].map((path) => ({ url: `${site.url}${path}` }));
 }

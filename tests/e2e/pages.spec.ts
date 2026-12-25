@@ -1,10 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as plain } from "@playwright/test";
-import { toolList, toolPath } from "@/config/tools";
+import { toolGroups, toolList, toolPath } from "@/config/tools";
 import { diagnosis, expect, openTool, test } from "./guard";
 
 const tools = toolList.map(({ id }) => toolPath(id));
-const pages = ["/", ...tools, "/pricing", "/privacy"];
+const pages = ["/", ...tools, "/recipes", "/pricing", "/privacy"];
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 for (const colorScheme of ["light", "dark"] as const)
@@ -47,6 +47,27 @@ test("nothing is wider than the screen", async ({ page }) => {
   }
 });
 
+plain("each problem page answers in two sentences, is linked from others, and has its own wording", async ({ request }) => {
+  const plainText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/g, "'");
+  const phrases = new Map<string, Set<string>>();
+  const linked = new Set<string>();
+  for (const path of tools) {
+    const html = await (await request.get(path)).text();
+    const article = /<article class="article">([\s\S]*?)<\/article>/.exec(html)![1];
+    const answer = plainText(/The short answer<\/h2>([\s\S]*?)<h2/.exec(article)![1]);
+    expect(answer.match(/[.!?](?=\s|$)/g), `${path}: ${answer}`).toHaveLength(2);
+    for (const [, slug] of article.matchAll(/href="(\/[a-z0-9-]+)"/g)) if (slug !== path) linked.add(slug);
+    const words = plainText(article).toLowerCase().match(/\w+/g)!;
+    phrases.set(path, new Set(words.slice(4).map((_, i) => words.slice(i, i + 5).join(" "))));
+  }
+  expect(tools.filter((path) => !linked.has(path))).toEqual([]);
+  for (const [a, ours] of phrases)
+    for (const [b, theirs] of phrases)
+      if (a < b) expect([...ours].filter((phrase) => theirs.has(phrase)).length / Math.min(ours.size, theirs.size), `${a} and ${b}`).toBeLessThan(0.2);
+  // The home page leads to every tool.
+  expect(toolGroups.flatMap((group) => group.tools).sort()).toEqual(toolList.map(({ id }) => id).sort());
+});
+
 plain("pages are complete without JavaScript, with unique titles and canonical links", async ({ request }) => {
   const titles = new Set<string>();
   for (const path of pages) {
@@ -62,5 +83,5 @@ plain("pages are complete without JavaScript, with unique titles and canonical l
   }
   expect(titles.size).toBe(pages.length);
   const sitemap = await (await request.get("/sitemap.xml")).text();
-  for (const path of tools) expect(sitemap).toContain(`https://unmangled.com${path}<`);
+  for (const path of [...tools, "/recipes"]) expect(sitemap).toContain(`https://unmangled.com${path}<`);
 });

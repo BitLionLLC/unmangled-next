@@ -3,8 +3,8 @@
 Fix broken data files in the browser, without uploading them. "Unmangled" is a placeholder name; change it in
 [`src/config/site.ts`](src/config/site.ts).
 
-**Status:** build steps 1 to 6 are done (shared file handling, all 15 tools, payments and licenses). Batch files and
-saved recipes are not built yet.
+**Status:** all seven build steps are done: 15 tools, payments and licenses, batch files, and saved recipes. Payments
+have only run in Stripe's test mode, and the site hasn't been deployed yet.
 
 ## Setup
 
@@ -113,6 +113,7 @@ deployment their `CONVEX_URL` names, so give them the development one.
 src/lib/csv/      reading, encodings, separators, writing (no UI)
 src/lib/json/     reads and repairs JSON
 src/lib/edi/      splits X12 files, and the plain-English labels
+src/lib/recipes/  steps that fit other files, the engine that runs them, and saved recipes
 src/lib/tools/    one module per tool: analyze, preview, run (no UI)
 src/lib/worker/   the worker and its client
 src/server/       Stripe, licenses, and storage
@@ -128,10 +129,11 @@ tests/fixtures.ts test files, built in code so line endings and encodings stay e
 
 1. Add its ID, address, and text to `src/config/tools.ts`.
 2. Write `src/lib/tools/<name>.ts` with the `Tool` interface from `types.ts`. `analyze` reads the file once, `preview` must be instant, and `run` writes the output and its summary.
-3. Register it in `src/lib/worker/tool.worker.ts`.
-4. Describe its interface in `src/components/tool/<Name>Tool.tsx`, and pass that to `ToolShell`.
-5. Add the page in `src/app/<slug>/page.tsx` using `ToolPage`.
-6. Add fixtures and tests: normal, broken, empty, and large. Add the page to the lists in `tests/e2e/pages.spec.ts` and `privacy.spec.ts`.
+3. Register it in `src/lib/worker/handle.ts`. If something can stop a download, say so in `src/lib/tools/blocked.ts`.
+4. Describe its interface in `src/components/tool/<Name>Tool.tsx`, pass that to `ToolShell`, and list it in `all.ts`. Add the tool to a group in `toolGroups`.
+5. Add its rule to `src/lib/recipes/steps.ts`, so its settings work in batches and recipes. See below.
+6. Add the page in `src/app/<slug>/page.tsx` using `ToolPage`.
+7. Add fixtures and tests: normal, broken, empty, and large. Add the page to the lists in `tests/e2e/pages.spec.ts` and `privacy.spec.ts`.
 
 A tool that needs several files sets `several` in its interface and reads them from the last argument of `analyze` and
 `run`. Its report lists the facts of each file in `each`. See `merge.ts` and `compare.ts`.
@@ -139,6 +141,21 @@ A tool that needs several files sets `several` in its interface and reads them f
 A tool that reads something other than a CSV sets `reads` in its interface, and reports `DocumentFacts`. Tools that make
 tables should write them with `tables.ts`, which handles Excel's limits, number formats, and formula-like cells. A tool
 that never needs a pass has `free: true` in `src/config/tools.ts` and sets `downloadLabel`.
+
+## Batches and recipes
+
+A step is one tool with its settings, in a form that fits other files. A batch runs one step on up to 100 files, and a
+recipe is a saved list of steps. Both use `runSteps` in `src/lib/recipes/run.ts`, which sends its work to the same worker.
+
+Each tool has a rule in `steps.ts` with three parts:
+
+- `save` turns the settings on screen into a step. Columns are saved by name, never by position.
+- `fit` turns the step into settings for a new file. If the file raises a question the step doesn't answer, throw a `UserError`. That file is then stopped, nothing is made for it, and the others go on. If something merely works out differently, add a note.
+- `describe` says what the step does in plain English.
+
+A pass or Pro unlocks batches. They are free in the two tools that are always free. Recipes need Pro. They are kept in
+localStorage under `recipes`, and hold settings and column names, never rows or file names. If you change the shape of a
+step, raise `VERSION` in `store.ts` and convert the old ones, or saved recipes will disappear from view.
 
 ## EDI labels
 
@@ -175,7 +192,9 @@ reports line numbers. PapaParse is still used in the tests: the two must agree o
 
 ## Known limits
 
-- Only merging and comparing take several files. Batch files aren't built yet, so the offers don't mention them.
+- Batches and recipes take up to 100 files at once, and hold all the results in memory until the page is closed or something changes.
+- Merging and comparing can't be part of a recipe. Rows picked by hand as duplicates apply to the open file only.
+- Recipes stay in one browser. There is no export, and clearing the browser's site data deletes them.
 - Merging takes up to 50 files. Comparing holds a fingerprint of every cell in memory and stops at 80 million cells.
 - Older encodings are guessed from the text, and the visitor is asked to check. Garbled text is repaired only for UTF-8 read as Windows-1252.
 - Month names are read in English only.

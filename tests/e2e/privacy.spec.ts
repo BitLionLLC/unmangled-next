@@ -36,7 +36,7 @@ test("the worker that reads files can't reach the network, not even this site", 
 });
 
 plain("every page has a strict policy with no unsafe scripts", async ({ request }) => {
-  for (const path of ["/", ...toolList.map(({ id }) => toolPath(id)), "/pricing", "/checkout/done", "/privacy", "/no-such-page"]) {
+  for (const path of ["/", ...toolList.map(({ id }) => toolPath(id)), "/recipes", "/pricing", "/checkout/done", "/privacy", "/no-such-page"]) {
     const response = await request.get(path);
     const header = response.headers()["content-security-policy"];
     expect(header).toContain("default-src 'none'");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { site } from "@/config/site";
+import { limits, site } from "@/config/site";
 import { formatCount } from "@/lib/format";
 
 /** For tools that work on more than one file. */
@@ -27,16 +27,20 @@ export interface Input {
 
 const ACCEPT = ".csv,.tsv,.txt,.tab,text/csv,text/plain,text/tab-separated-values";
 
+/** The file types to offer when choosing a file. */
+export const acceptFor = (reads?: Input) => reads?.accept ?? ACCEPT;
+
+export const MORE_LABEL = "Choose more files for the same settings";
+
 /** Checks how many files were chosen. Two dropped at once are put in order of age, since a newer version is usually the later one. */
 function accept(files: File[], have: number, several: Several | undefined, onFiles: (files: File[]) => void, onError: (message: string) => void) {
   if (!files.length) return;
-  const most = several?.most ?? 1;
-  if (have + files.length > most)
-    return onError(most === 1 ? "Drop one file at a time." : `This tool takes up to ${most} files at once.`);
+  const most = several?.most ?? limits.batchFiles;
+  if (have + files.length > most) return onError(`This tool takes up to ${most} files at once.`);
   onFiles(several?.roles ? files.sort((a, b) => a.lastModified - b.lastModified) : files);
 }
 
-export function AddFile({ several, have, onFiles, onError }: { several: Several; have: number; onFiles(files: File[]): void; onError(message: string): void }) {
+export function AddFile({ several, have, reads, children, onFiles, onError }: { several?: Several; have: number; reads?: Input; children: string; onFiles(files: File[]): void; onError(message: string): void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -44,10 +48,10 @@ export function AddFile({ several, have, onFiles, onError }: { several: Several;
         ref={input}
         type="file"
         multiple
-        accept={ACCEPT}
+        accept={acceptFor(reads)}
         className="sr-only"
         tabIndex={-1}
-        aria-label="Choose more CSV files"
+        aria-label={several ? "Choose more CSV files" : MORE_LABEL}
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
           e.target.value = "";
@@ -55,7 +59,7 @@ export function AddFile({ several, have, onFiles, onError }: { several: Several;
         }}
       />
       <button type="button" className="btn-link" onClick={() => input.current?.click()}>
-        Add another file
+        {children}
       </button>
     </>
   );
@@ -165,8 +169,8 @@ export function DropZone({
           ref={input}
           id={id}
           type="file"
-          multiple={several !== undefined}
-          accept={reads?.accept ?? ACCEPT}
+          multiple
+          accept={acceptFor(reads)}
           className="sr-only"
           tabIndex={-1}
           aria-label={several ? "Choose CSV files" : reads ? `Choose ${reads.article ?? "a"} ${reads.name} file` : "Choose a CSV file"}
@@ -209,10 +213,10 @@ export function DropZone({
       <p className="mt-4 text-quiet">
         {several ? "Your files stay" : "Your file stays"} on this device.{" "}
         {free
-          ? "This tool is free, with no limit on downloads."
+          ? "This tool is free, with no limit on downloads. You can drop several files at once."
           : unlocked
-          ? "Your license is active, so downloads have no row limit."
-          : `Checking and previewing are free for any size, and so are downloads up to ${formatCount(site.freeRows)} rows. Bigger downloads need a $${site.pass.priceUsd} pass.`}
+          ? `Your license is active, so downloads have no row limit${several ? "" : ", and you can drop several files at once"}.`
+          : `Checking and previewing are free for any size, and so are downloads up to ${formatCount(site.freeRows)} rows. ${several ? "Bigger downloads need" : "Bigger downloads, or fixing several files at once, need"} a $${site.pass.priceUsd} pass.`}
       </p>
     </div>
   );

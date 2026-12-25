@@ -125,7 +125,7 @@ function Preview({ options, preview, names }: { options: MergeOptions; preview: 
   );
 }
 
-const ui: ToolUi<MergeReport, MergeOptions, MergePreview> = {
+export const mergeUi: ToolUi<MergeReport, MergeOptions, MergePreview> = {
   id: "merge",
   sample,
   several: { least: 2, most: limits.mergeFiles },
@@ -159,10 +159,9 @@ const ui: ToolUi<MergeReport, MergeOptions, MergePreview> = {
   settingsTitle: "Adjust the merge",
   Settings,
   Preview,
-  blocked: () => null,
   outputRows: (r) => totalRows(r) - r.extraRows,
   rowsNoun: "merged rows",
   next: () => ({ to: "duplicates", text: "The same row could be in more than one file. Check the merged file for duplicates.", pass: "result" }),
 };
 
-export const MergeTool = () => <ToolShell ui={ui} />;
+export const MergeTool = () => <ToolShell ui={mergeUi} />;

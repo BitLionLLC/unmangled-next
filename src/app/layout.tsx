@@ -35,8 +35,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
             <img src="/logo-header.png" alt="" width={45} height={36} />
             {site.name}
           </Link>
-          <nav aria-label="Main" className="flex gap-6">
+          <nav aria-label="Main" className="flex flex-wrap gap-x-6">
             <Link href="/#tools" className="inline-flex min-h-8 items-center">All tools</Link>
+            <Link href="/recipes" className="inline-flex min-h-8 items-center">Recipes</Link>
             <Link href="/pricing" className="inline-flex min-h-8 items-center">Pricing</Link>
             <Link href="/privacy" className="inline-flex min-h-8 items-center">Privacy</Link>
           </nav>

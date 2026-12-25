@@ -2,20 +2,25 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, useEffect, useRef } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { limits, site } from "@/config/site";
-import { type ToolId, toolPath, tools } from "@/config/tools";
+import { type ToolId, toolList, toolPath, tools } from "@/config/tools";
 import { baseName, formatBytes, formatCount, plural } from "@/lib/format";
 import { handOff } from "@/lib/handoff";
-import type { DocumentFacts, FileFacts, Summary } from "@/lib/tools/types";
+import { blocked } from "@/lib/tools/blocked";
+import type { DocumentFacts, FileFacts } from "@/lib/tools/types";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
 import type { ReadOptions } from "@/lib/csv/read";
+import { makes, reads, repeatable, type Step, toStep } from "@/lib/recipes/steps";
 import { useLicense } from "@/lib/license";
 import type { SavedWork } from "@/lib/work";
 import { BuyButton } from "../license/BuyButton";
 import { when } from "../license/LicensePanel";
+import { Batch } from "./Batch";
+import { countsOf, FileLinks, fileLine, SaveSummary, summaryLines } from "./downloads";
 import { AddFile, DropZone, type Input, type Several } from "./DropZone";
 import { EncodingChoice, ReadSettings } from "./ReadSettings";
+import { SaveRecipe } from "./SaveRecipe";
 import { type Delivered, type Loaded, useTool } from "./useTool";
 
 export interface Finding {
@@ -44,8 +49,6 @@ export interface ToolUi<Report extends Reported, Options, Preview> {
   settingsTitle?: string;
   Settings(props: SettingsProps<Report, Options, Preview>): ReactNode;
   Preview(props: { report: Report; options: Options; preview: Preview; setOptions(options: Options): void; names: string[] }): ReactNode;
-  /** Reason the download isn't possible yet, if any. */
-  blocked(report: Report, preview: Preview): string | null;
   /** Rows the full download would contain. */
   outputRows(report: Report, preview: Preview): number;
   /** Fits "Download all 48,201 ___". */
@@ -92,7 +95,7 @@ export function ToolShell<Report extends Reported, Options, Preview>({
   ui: ToolUi<Report, Options, Preview>;
 }) {
   const tool = useTool<Report, Options, Preview>(ui.id, ui.initialOptions, ui.several?.least);
-  const { loaded, busy, error, delivered, restored } = tool;
+  const { loaded, busy, error, delivered, restored, extra } = tool;
   const license = useLicense();
   const heading = useRef<HTMLHeadingElement>(null);
   const done = useRef<HTMLHeadingElement>(null);
@@ -129,7 +132,7 @@ export function ToolShell<Report extends Reported, Options, Preview>({
       )}
       {!loaded && !busy && (
         <DropZone
-          onFiles={(added) => void tool.load(!ui.several ? added : tool.passedOn && ui.several.roles ? [...added, ...tool.pending] : [...tool.pending, ...added])}
+          onFiles={(added) => !ui.several ? void tool.load(added.slice(0, 1), {}, { extra: added.slice(1) }) : void tool.load(tool.passedOn && ui.several.roles ? [...added, ...tool.pending] : [...tool.pending, ...added])}
           onError={tool.setError}
           sample={() => [ui.sample()].flat()}
           unlocked={license?.active ?? false}
@@ -143,9 +146,9 @@ export function ToolShell<Report extends Reported, Options, Preview>({
       )}
       {loaded && (
         <>
-          <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} onFiles={(files, read) => void tool.load(files, read)} onError={tool.setError} />
+          <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} reads={ui.reads} extra={extra} onExtra={tool.setExtra} onFiles={(files, read) => void tool.load(files, read)} onError={tool.setError} />
           {restored && (
-            <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your {names.length > 1 ? "files" : "file"} and settings are back as you left them.</p>
+            <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your {names.length + extra.length > 1 ? "files" : "file"} and settings are back as you left them.</p>
           )}
           <section className="border-b border-rule p-5 sm:p-6">
             <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none sm:text-3xl" data-testid="diagnosis">
@@ -176,23 +179,39 @@ export function ToolShell<Report extends Reported, Options, Preview>({
             <ui.Preview report={loaded.report} options={loaded.options} preview={loaded.preview} setOptions={(options) => void tool.setOptions(options)} names={names} />
           </section>
           <section className="p-5 sm:p-6">
-            {delivered ? (
+            {extra.length > 0 ? (
+              <Batch
+                tool={ui.id}
+                loaded={loaded}
+                extra={extra}
+                before={tool.before}
+                headline={(_, report) => ui.headline(report as Report)}
+                rows={ui.outputRows(loaded.report, loaded.preview)}
+                blocked={blocked(ui.id, loaded.report, loaded.preview)}
+                unlocked={license?.active || (tools[ui.id].free ?? false)}
+                openAlone={(file) => void tool.load([file])}
+                justThis={(max) => {
+                  tool.setExtra([]);
+                  void tool.deliver(max);
+                }}
+              />
+            ) : delivered ? (
               <Done
                 ref={done}
                 delivered={delivered}
                 base={baseName(names[0])}
                 onZip={(name, summary) => void tool.zip(name, summary)}
-                next={<NextStep ui={ui} loaded={loaded} delivered={delivered} run={tool.run} />}
+                next={<NextStep ui={ui} loaded={loaded} delivered={delivered} before={tool.before} run={tool.run} />}
               />
             ) : (
               <DownloadPanel
                 rows={ui.outputRows(loaded.report, loaded.preview)}
                 noun={ui.rowsNoun}
                 label={ui.downloadLabel?.(loaded.report)}
-                blocked={ui.blocked(loaded.report, loaded.preview)}
+                blocked={blocked(ui.id, loaded.report, loaded.preview)}
                 disabled={busy !== null}
                 unlocked={license?.active ? (license.plan === "pass" ? `Your pass is active until ${when(license.expiresAt)}.` : "Pro is active.") : null}
-                work={{ tool: ui.id, files: loaded.files, read: loaded.read, options: loaded.options }}
+                work={{ tool: ui.id, files: loaded.files, read: loaded.read, options: loaded.options, before: tool.before }}
                 onDownload={(max) => void tool.deliver(max)}
               />
             )}
@@ -220,6 +239,9 @@ function readingFindings(facts: FileFacts | DocumentFacts, name: string | null):
 function FileBar<R extends Reported, O, P>({
   loaded,
   several,
+  reads,
+  extra,
+  onExtra,
   onReset,
   onReread,
   onFiles,
@@ -227,6 +249,10 @@ function FileBar<R extends Reported, O, P>({
 }: {
   loaded: Loaded<R, O, P>;
   several?: Several;
+  reads?: Input;
+  /** More files that get the same settings. */
+  extra: File[];
+  onExtra(files: File[]): void;
   onReset(): void;
   onReread(read: AnalyzeOptions): void;
   onFiles(files: File[], read: AnalyzeOptions): void;
@@ -276,7 +302,7 @@ function FileBar<R extends Reported, O, P>({
         ))}
       </ul>
       {several && <p className="mt-2 flex flex-wrap gap-x-6">
-        {files.length < several.most && <AddFile several={several} have={files.length} onFiles={(added) => arrange(order, added)} onError={onError} />}
+        {files.length < several.most && <AddFile several={several} have={files.length} onFiles={(added) => arrange(order, added)} onError={onError}>Add another file</AddFile>}
         {several.roles && (
           <button type="button" className="btn-link" onClick={() => arrange([1, 0])}>
             Swap old and new
@@ -286,6 +312,28 @@ function FileBar<R extends Reported, O, P>({
           Start over
         </button>
       </p>}
+      {!several && (
+        <div className="mt-3">
+          {extra.length > 0 && (
+            <details>
+              <summary className="w-fit py-1 font-semibold">{`${plural(extra.length, "more file")} will get the same settings`}</summary>
+              <ul className="my-2 max-h-60 divide-y divide-rule overflow-y-auto rounded-md border border-rule" aria-label="More files">
+                {extra.map((file, i) => (
+                  <li key={i} className="flex flex-wrap items-center justify-between gap-x-4 px-4 py-2">
+                    <span className="min-w-0 font-mono break-all">{file.name}</span>
+                    <button type="button" className="btn-link" aria-label={`Remove ${file.name}`} onClick={() => onExtra(extra.filter((_, j) => j !== i))}>
+                      Remove
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <AddFile have={1 + extra.length} reads={reads} onFiles={(added) => onExtra([...extra, ...added])} onError={onError}>
+            {extra.length ? "Add more files" : "Fix more files with the same settings"}
+          </AddFile>
+        </div>
+      )}
     </div>
   );
 }
@@ -363,22 +411,11 @@ function DownloadPanel({
   );
 }
 
-const countsOf = (summary: Summary): [label: string, rows: number][] =>
-  summary.counts ?? [
-    ["Rows read", summary.read],
-    ["Rows changed", summary.changed],
-    ["Rows removed", summary.removed],
-    ["Rows skipped", summary.skipped],
-    ["Rows written", summary.written],
-  ];
-
 function summaryText({ files, summary }: Delivered) {
   return [
-    ...countsOf(summary).map(([label, rows]) => `${label}: ${formatCount(rows)}`),
+    ...summaryLines(summary),
     "",
-    ...summary.notes.map((note) => `- ${note}`),
-    "",
-    ...files.map((file) => `${file.name}: ${file.rows === null ? formatBytes(file.blob.size) : plural(file.rows, "row")}`),
+    ...files.map(fileLine),
     "",
   ].join("\n");
 }
@@ -429,36 +466,9 @@ function Done({
         <SaveSummary text={summaryText(delivered)} name={`${base}-summary.txt`} />
       </div>
       {many && !canZip && <p className="mt-3 text-quiet">These files are too big for one ZIP, so save them one at a time.</p>}
-      <ul className="mt-4 max-h-72 divide-y divide-rule overflow-y-auto rounded-md border border-rule">
-        {files.map((file) => (
-          <li key={file.name} className="flex flex-wrap items-baseline justify-between gap-x-4 px-4 py-2">
-            <a href={file.url} download={file.name} className="min-w-0 py-1 break-all font-mono">
-              {file.name}
-            </a>
-            <span className="text-quiet">
-              {file.rows !== null && `${plural(file.rows, "row")}, `}{formatBytes(file.blob.size)}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <FileLinks files={files} />
       {next}
     </>
-  );
-}
-
-function SaveSummary({ text, name }: { text: string; name: string }) {
-  const save = () => {
-    const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = name;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  };
-  return (
-    <button type="button" className="btn btn-plain" onClick={save}>
-      Save this summary
-    </button>
   );
 }
 
@@ -466,36 +476,66 @@ function NextStep<Report extends Reported, Options, Preview>({
   ui,
   loaded,
   delivered,
+  before,
   run,
 }: {
   ui: ToolUi<Report, Options, Preview>;
   loaded: Loaded<Report, Options, Preview>;
   delivered: Delivered;
+  before: Step[];
   run: ReturnType<typeof useTool<Report, Options, Preview>>["run"];
 }) {
   const router = useRouter();
+  const [other, setOther] = useState<ToolId | "">("");
+  const id = useId();
   const next = ui.next(loaded.report);
-  if (!next) return null;
-  const go = async () => {
+  const made = makes[ui.id];
+  // The suggestion knows how to turn this tool's result into something others can read.
+  const convert = next?.pass === "result" ? { as: next.as, file: next.file } : {};
+  const others = made ? toolList.filter((t) => reads[t.id] === made && t.id !== ui.id && !(next?.to === t.id && next.pass === "result")) : [];
+  const stepWith = (options: Options, file?: number) => toStep(ui.id, loaded.report, loaded.read, options, file);
+
+  const go = async (step: Next<Options>) => {
     let file: File = loaded.files[0];
-    if (next.pass === "result") {
+    let steps = before;
+    if (step.pass === "result") {
       // Checking a file is free at any size, so pass the whole result on, not the free part.
       const partial = delivered.summary.written < ui.outputRows(loaded.report, loaded.preview);
-      const result = next.as ? await run({ ...loaded, options: next.as(loaded.options) }, Infinity) : partial ? await run(loaded, Infinity) : delivered;
+      const options = step.as?.(loaded.options) ?? loaded.options;
+      const result = step.as ? await run({ ...loaded, options }, Infinity) : partial ? await run(loaded, Infinity) : delivered;
       if (!result) return;
-      const made = result.files[next.file ?? 0];
-      file = new File([made.blob], made.name);
+      const output = result.files[step.file ?? 0];
+      file = new File([output.blob], output.name);
+      // A recipe can go on only from tools whose result is one file made from one file.
+      steps = made && repeatable(ui.id) ? [...before, stepWith(options, step.file)] : [];
     }
-    handOff(next.to, file);
-    router.push(toolPath(next.to));
+    handOff(step.to, file, steps);
+    router.push(toolPath(step.to));
   };
   return (
-    <div className="mt-6 border-t border-rule pt-5">
-      <h3 className="text-lg">Next step</h3>
-      <p className="mt-1 mb-3 max-w-[60ch]">{next.text}</p>
-      <button type="button" className="btn btn-plain" onClick={() => void go()}>
-        {tools[next.to].short}
-      </button>
-    </div>
+    <>
+      {next && (
+        <div className="mt-6 border-t border-rule pt-5">
+          <h3 className="text-lg">Next step</h3>
+          <p className="mt-1 mb-3 max-w-[60ch]">{next.text}</p>
+          <button type="button" className="btn btn-plain" onClick={() => void go(next)}>
+            {tools[next.to].short}
+          </button>
+          {others.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-end gap-3">
+              <label htmlFor={id} className="w-full font-semibold">Or use the result in another tool</label>
+              <select id={id} className="field max-w-full" value={other} onChange={(e) => setOther(e.target.value as ToolId)}>
+                <option value="">Choose a tool</option>
+                {others.map((t) => <option key={t.id} value={t.id}>{t.short}</option>)}
+              </select>
+              <button type="button" className="btn btn-plain" disabled={!other} onClick={() => other && void go({ to: other, text: "", pass: "result", ...convert })}>
+                Continue
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {repeatable(ui.id) && <SaveRecipe steps={[...before, stepWith(loaded.options)]} />}
+    </>
   );
 }

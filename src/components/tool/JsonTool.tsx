@@ -149,7 +149,7 @@ function Preview({ options, preview, setOptions, report }: { report: JsonReport;
   );
 }
 
-const ui: ToolUi<JsonReport, JsonOptions, JsonPreview> = {
+export const jsonUi: ToolUi<JsonReport, JsonOptions, JsonPreview> = {
   id: "json",
   sample,
   reads: { name: "JSON", accept: ".json,.jsonl,.ndjson,.txt,.js,application/json,text/plain", paste: "Paste your JSON", pastedAs: "pasted.json" },
@@ -174,11 +174,10 @@ const ui: ToolUi<JsonReport, JsonOptions, JsonPreview> = {
   ],
   Settings,
   Preview,
-  blocked: (r) => (r.stuck ? "There’s nothing to download until that line is fixed by hand." : null),
   outputRows: () => 0,
   rowsNoun: "",
   downloadLabel: (r) => (r.valid ? "Download the JSON" : "Download the repaired JSON"),
   next: () => ({ to: "jsontable", text: "Need this data in a spreadsheet? Turn the repaired JSON into a table.", pass: "result" }),
 };
 
-export const JsonTool = () => <ToolShell ui={ui} />;
+export const JsonTool = () => <ToolShell ui={jsonUi} />;

@@ -137,7 +137,7 @@ function Preview({ preview }: { preview: XmlPreview }) {
   );
 }
 
-const ui: ToolUi<XmlReport, XmlOptions, XmlPreview> = {
+export const xmlUi: ToolUi<XmlReport, XmlOptions, XmlPreview> = {
   id: "xml",
   sample,
   reads: { name: "XML", article: "an", accept: ".xml,.rss,.atom,.xsd,.txt,application/xml,text/xml,text/plain", paste: "Paste your XML", pastedAs: "pasted.xml" },
@@ -154,7 +154,6 @@ const ui: ToolUi<XmlReport, XmlOptions, XmlPreview> = {
   settingsTitle: "Choose the rows and columns",
   Settings,
   Preview,
-  blocked: (_, p) => p.blocked,
   outputRows: (_, p) => p.rowsTotal,
   rowsNoun: "rows",
   next: () => ({
@@ -165,4 +164,4 @@ const ui: ToolUi<XmlReport, XmlOptions, XmlPreview> = {
   }),
 };
 
-export const XmlTool = () => <ToolShell ui={ui} />;
+export const XmlTool = () => <ToolShell ui={xmlUi} />;

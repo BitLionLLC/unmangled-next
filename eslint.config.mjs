@@ -12,7 +12,7 @@ const config = [
   },
   {
     // Privacy rule: processing code has no business touching the network.
-    files: ["src/lib/csv/**", "src/lib/tools/**", "src/lib/worker/**"],
+    files: ["src/lib/csv/**", "src/lib/tools/**", "src/lib/worker/**", "src/lib/recipes/**", "src/lib/json/**", "src/lib/edi/**"],
     rules: {
       "no-restricted-globals": ["error", "fetch", "XMLHttpRequest", "WebSocket", "EventSource"],
     },

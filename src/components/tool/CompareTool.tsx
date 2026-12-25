@@ -1,5 +1,6 @@
 "use client";
 
+import { differences } from "@/lib/tools/blocked";
 import { formatCount, plural } from "@/lib/format";
 import type { CompareOptions, ComparePreview, CompareReport } from "@/lib/tools/compare";
 import { columnName } from "@/lib/tools/shared";
@@ -12,7 +13,6 @@ const sample = () => [
 ];
 
 const keyNames = (r: CompareReport) => r.shared.filter((c) => r.keys.includes(c.old)).map((c) => c.name).join(" and ");
-const outputRows = (r: CompareReport) => r.changedCells + r.added + r.removed + r.notCompared;
 
 function Settings({ report, options, read, setOptions, reread }: SettingsProps<CompareReport, CompareOptions, ComparePreview>) {
   const keys = read.columns ?? report.keys;
@@ -106,7 +106,7 @@ function Preview({ report, preview }: { report: CompareReport; preview: CompareP
   );
 }
 
-const ui: ToolUi<CompareReport, CompareOptions, ComparePreview> = {
+export const compareUi: ToolUi<CompareReport, CompareOptions, ComparePreview> = {
   id: "compare",
   sample,
   several: { least: 2, most: 2, roles: ["Old file", "New file"] },
@@ -133,8 +133,7 @@ const ui: ToolUi<CompareReport, CompareOptions, ComparePreview> = {
   settingsTitle: "Adjust the comparison",
   Settings,
   Preview,
-  blocked: (r) => (outputRows(r) ? null : "There are no differences to download."),
-  outputRows,
+  outputRows: differences,
   rowsNoun: "lines of differences",
   next: (r) =>
     r.notCompared > r.blankKeys
@@ -142,4 +141,4 @@ const ui: ToolUi<CompareReport, CompareOptions, ComparePreview> = {
       : { to: "zeros", text: "Opening the list in Excel? Make a workbook that keeps SKUs and long IDs intact.", pass: "result" },
 };
 
-export const CompareTool = () => <ToolShell ui={ui} />;
+export const CompareTool = () => <ToolShell ui={compareUi} />;

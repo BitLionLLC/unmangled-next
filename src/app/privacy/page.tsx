@@ -53,6 +53,11 @@ export default function Page() {
         you left off. It’s deleted once you download the full result. Otherwise, it’s deleted the first time you visit
         after 24 hours. <strong>Clear my data</strong>, at the bottom of every page, deletes it right away.
       </p>
+      <h2>Saved recipes</h2>
+      <p>
+        If you save a recipe, its settings and the column names they use are kept in this browser until you delete it. Your
+        rows and file names aren’t part of it, and it’s never sent anywhere.
+      </p>
       <h2>If you pay</h2>
       <p>
         Stripe takes the payment on its own site and handles your card and email address under its own privacy policy. This

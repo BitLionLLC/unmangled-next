@@ -224,7 +224,6 @@ const make = (type: EdiType): ToolUi<EdiReport, EdiOptions, EdiPreview> => {
     settingsTitle: "Choose the download",
     Settings,
     Preview: (props) => <View type={type} {...props} />,
-    blocked: (_, p) => p.blocked,
     outputRows: (_, p) => p.rows,
     rowsNoun: "lines",
     next: () => ({
@@ -237,7 +236,7 @@ const make = (type: EdiType): ToolUi<EdiReport, EdiOptions, EdiPreview> => {
   };
 };
 
-const order = make("850");
-const invoice = make("810");
-export const Edi850Tool = () => <ToolShell ui={order} />;
-export const Edi810Tool = () => <ToolShell ui={invoice} />;
+export const edi850Ui = make("850");
+export const edi810Ui = make("810");
+export const Edi850Tool = () => <ToolShell ui={edi850Ui} />;
+export const Edi810Tool = () => <ToolShell ui={edi810Ui} />;

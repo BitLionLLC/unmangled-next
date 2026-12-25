@@ -92,7 +92,7 @@ const follow: Record<Follow, Pick<Next<Base64Options>, "to" | "text">> = {
   edi810: { to: "edi810", text: "The file is an EDI invoice. Read it and check the total." },
 };
 
-const ui: ToolUi<Base64Report, Base64Options, Base64Preview> = {
+export const base64Ui: ToolUi<Base64Report, Base64Options, Base64Preview> = {
   id: "base64",
   sample,
   reads: { name: "Base64 text", accept: ".txt,.b64,.base64,.pem,.eml,.json,text/plain", paste: "Paste the Base64 text, or a whole data: address", pastedAs: "pasted.txt" },
@@ -111,7 +111,6 @@ const ui: ToolUi<Base64Report, Base64Options, Base64Preview> = {
   settingsTitle: "Name the file",
   Settings,
   Preview,
-  blocked: (_, p) => p.blocked,
   outputRows: () => 0,
   rowsNoun: "",
   downloadLabel: (r) => `Download the ${r.kind.name}`,
@@ -123,5 +122,5 @@ export function Base64Tool() {
     const timer = setTimeout(() => void warmPdf().catch(() => {}), 300);
     return () => clearTimeout(timer);
   }, []);
-  return <ToolShell ui={ui} />;
+  return <ToolShell ui={base64Ui} />;
 }
