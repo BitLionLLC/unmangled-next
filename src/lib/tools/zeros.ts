@@ -52,7 +52,7 @@ interface ZerosState {
   widths: number[];
 }
 
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/;
+export const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/;
 const MONTH = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)";
 const MONTH_FIRST = new RegExp(`^(${MONTH})[a-z]*[- ]?(\\d{1,2})$`, "i");
 const MONTH_LAST = new RegExp(`^(\\d{1,2})[- ]?(${MONTH})[a-z]*$`, "i");

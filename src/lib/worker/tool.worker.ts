@@ -1,21 +1,29 @@
 import type { ToolId } from "@/config/tools";
 import { CancelledError, UserError } from "../errors";
 import type { Context } from "../csv/source";
+import { base64 } from "../tools/base64";
 import { columns } from "../tools/columns";
 import { compare } from "../tools/compare";
 import { dates } from "../tools/dates";
 import { duplicates } from "../tools/duplicates";
+import { edi } from "../tools/edi";
 import { encoding } from "../tools/encoding";
+import { json } from "../tools/json";
+import { jsontable } from "../tools/jsontable";
 import { merge } from "../tools/merge";
 import { shopify } from "../tools/shopify";
 import { split } from "../tools/split";
 import type { Tool } from "../tools/types";
+import { xml } from "../tools/xml";
 import { zeros } from "../tools/zeros";
 import type { FromWorker, Request, ToWorker } from "./protocol";
 import { zipFiles } from "./zip";
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
-const registry = { split, zeros, columns, encoding, duplicates, merge, compare, dates, shopify } as unknown as Record<ToolId, Tool<unknown, unknown, unknown, unknown>>;
+const registry = {
+  split, zeros, columns, encoding, duplicates, merge, compare, dates, shopify,
+  json, jsontable, xml, base64, edi850: edi("850"), edi810: edi("810"),
+} satisfies Record<ToolId, unknown> as unknown as Record<ToolId, Tool<unknown, unknown, unknown, unknown>>;
 
 /** The files being worked on. They live here, in memory, until the next ones replace them. */
 let current: { tool: ToolId; files: File[]; state: unknown } | null = null;

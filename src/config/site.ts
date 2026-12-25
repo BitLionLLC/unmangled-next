@@ -24,6 +24,10 @@ export const limits = {
   xlsxCells: 4_000_000,
   /** Cells a comparison can hold in memory, over both files. */
   compareCells: 80_000_000,
+  /** JSON, Base64, and EDI are held in memory while they are read. */
+  documentBytes: 100_000_000,
+  /** Values an XML export can hold in memory while the file is read. */
+  xmlCells: 20_000_000,
   mergeFiles: 50,
   splitFiles: 1_000,
   /** ZIP files without the ZIP64 extension stop at 4 GB; stay well clear. */

@@ -91,6 +91,11 @@ export async function drop(page: Page, name: string, content: string | Uint8Arra
   await page.getByLabel("Choose a CSV file").setInputFiles({ name, mimeType: "text/csv", buffer: Buffer.from(content) });
 }
 
+/** Chooses a file in a tool that reads something other than a CSV. */
+export async function dropOther(page: Page, name: string, content: string | Uint8Array) {
+  await page.getByLabel(/^Choose an? .+ file$/).setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(content) });
+}
+
 /** Chooses several files at once, in a tool that takes more than one. */
 export async function dropAll(page: Page, files: Record<string, string>) {
   await page.getByLabel("Choose CSV files").setInputFiles(
@@ -101,7 +106,7 @@ export async function dropAll(page: Page, files: Record<string, string>) {
 /** The page is usable once its worker is running. */
 export async function openTool(page: Page, path: string) {
   await page.goto(path);
-  await expect.poll(() => page.workers().length).toBe(1);
+  await expect.poll(() => page.workers().length).toBeGreaterThan(0);
 }
 
 export const diagnosis = (page: Page) => page.getByTestId("diagnosis");

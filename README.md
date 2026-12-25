@@ -3,8 +3,8 @@
 Fix broken data files in the browser, without uploading them. "Unmangled" is a placeholder name; change it in
 [`src/config/site.ts`](src/config/site.ts).
 
-**Status:** build steps 1 to 5 are done (shared file handling, tools 1 to 9, payments and licenses). Tools 10 to 15
-(JSON, XML, Base64, and EDI), batch files, and saved recipes are not built yet.
+**Status:** build steps 1 to 6 are done (shared file handling, all 15 tools, payments and licenses). Batch files and
+saved recipes are not built yet.
 
 ## Setup
 
@@ -35,7 +35,7 @@ The browser tests make their own build with test settings. If you deploy from yo
 
 ## How privacy is enforced
 
-1. All file work happens in one Web Worker. Its script is served with `connect-src 'none'`, so the browser blocks every request it tries to make.
+1. All file work happens in Web Workers: one for the tools, and one that draws PDF previews. Their scripts are served with `connect-src 'none'`, so the browser blocks every request they try to make.
 2. Pages get `default-src 'none'` and may only connect to this site. The headers are in `netlify.toml`. `scripts/csp-hashes.mjs` allows only the exact inline scripts in each page.
 3. ESLint bans `console` in `src`, and network calls in the processing code.
 4. Worker errors are replaced with fixed text, because an original message could quote a cell.
@@ -111,6 +111,8 @@ deployment their `CONVEX_URL` names, so give them the development one.
 
 ```
 src/lib/csv/      reading, encodings, separators, writing (no UI)
+src/lib/json/     reads and repairs JSON
+src/lib/edi/      splits X12 files, and the plain-English labels
 src/lib/tools/    one module per tool: analyze, preview, run (no UI)
 src/lib/worker/   the worker and its client
 src/server/       Stripe, licenses, and storage
@@ -133,6 +135,24 @@ tests/fixtures.ts test files, built in code so line endings and encodings stay e
 
 A tool that needs several files sets `several` in its interface and reads them from the last argument of `analyze` and
 `run`. Its report lists the facts of each file in `each`. See `merge.ts` and `compare.ts`.
+
+A tool that reads something other than a CSV sets `reads` in its interface, and reports `DocumentFacts`. Tools that make
+tables should write them with `tables.ts`, which handles Excel's limits, number formats, and formula-like cells. A tool
+that never needs a pass has `free: true` in `src/config/tools.ts` and sets `downloadLabel`.
+
+## EDI labels
+
+`src/lib/edi/labels.ts` holds the plain-English labels for X12 segments and codes. They were written for this site. The
+official X12 descriptions are licensed, so don't copy them in. Explain what the value is for in your own words, or leave
+the code out: anything without a label is shown to the visitor exactly as it is in the file.
+
+Invoice totals are checked with exact decimal arithmetic. Both ways of rounding are accepted (each line, or only the
+total), and prices per 100 or per 1,000 units are handled.
+
+## Decoded files and PDFs
+
+A Base64 file's type comes from its first bytes, never from its name. Images are shown with `<img>`, which can't run
+scripts. PDF pages are drawn as pictures by `pdfjs-dist`. HTML, SVG, and other text are shown as plain text only.
 
 ## Shopify rules
 
@@ -164,7 +184,12 @@ reports line numbers. PapaParse is still used in the tests: the two must agree o
 - There is no rate limit on the checkout endpoint.
 - Lost license keys can't be recovered, because only a hash is stored. The receipt page can make up to 5 keys per purchase.
 - The first row is always treated as the header.
-- Input is CSV or similar text. Output text files are always UTF-8.
+- JSON and EDI files stop at 100 MB, and Base64 text at 200 MB, because they are held in memory. XML is read in pieces.
+- JSON repair makes a best guess when a mistake has several possible fixes. Those changes are marked for checking.
+- XML entities that a file defines for itself aren't supported. The XML preview reads the first million characters.
+- PDF previews leave out some rare fonts and JPEG 2000 images. The downloaded file is exact.
+- The EDI tools know the common segments and codes only, and don't check a trading partner's own rules. They were tested with made-up files, not real partner files.
+- Output text files are always UTF-8.
 - Workbooks stop at 4 million cells, because the XLSX library builds them in memory. Canceling during that last step responds at once, but the work finishes in the background.
 - A quoted cell over 1 million characters is treated as a missing closing quote.
 - The free row limit is enforced in the browser and can be bypassed.

@@ -150,7 +150,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     if (!delivered) return;
     const files = delivered.files.map(({ name, blob, rows }) => ({ name, blob, rows }));
     const blob = await track<Blob>("zipping", (progress) => request({ op: "zip", files, summary }, progress));
-    if (blob) save(addUrl({ name, blob, rows: 0 }));
+    if (blob) save(addUrl({ name, blob, rows: null }));
   };
 
   const reset = useCallback(() => {

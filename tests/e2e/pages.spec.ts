@@ -26,7 +26,7 @@ for (const colorScheme of ["light", "dark"] as const)
       await check(`${path} with a file`);
       // The dates tool waits for an answer before it offers a download.
       if (path === toolPath("dates")) await page.getByLabel(/^Day first/).check();
-      await page.getByRole("button", { name: /^Download all/ }).click();
+      await page.getByRole("button", { name: /^Download / }).click();
       await expect(page.getByTestId("summary")).toBeVisible();
       await check(`${path} after download`);
     }

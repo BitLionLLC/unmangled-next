@@ -84,3 +84,48 @@ export function largeCsv(rows: number, extra = ""): string {
     );
   return `${lines.join("\n")}\n`;
 }
+
+/** An X12 file. The separators are settable, because real files differ. */
+export function x12(type: "850" | "810", documents: string[][], { element = "*", segment = "~\n", component = ">", trim = false } = {}): string {
+  const pad = (text: string, length: number) => (trim ? text : text.padEnd(length));
+  const all = [
+    ["ISA", "00", pad("", 10), "00", pad("", 10), "ZZ", pad("SENDER", 15), "ZZ", pad("RECEIVER", 15), "260302", "0915", "U", "00401", "000000101", "0", "T", component].join("*"),
+    `GS*${type === "850" ? "PO" : "IN"}*SENDER*RECEIVER*20260302*0915*1*X*004010`,
+    ...documents.flatMap((body, i) => [`ST*${type}*000${i + 1}`, ...body, `SE*${body.length + 2}*000${i + 1}`]),
+    `GE*${documents.length}*1`,
+    "IEA*1*000000101",
+  ];
+  return all.map((line) => line.replaceAll("*", element) + segment).join("");
+}
+
+export const order = [
+  "BEG*00*SA*PO-48213**20260302", "CUR*BY*USD", "DTM*037*20260309", "N1*ST*Harbor Goods*92*0044", "N3*1200 Example Way", "N4*Reno*NV*89501*US",
+  "PO1*1*24*EA*9.95**UP*036000291452*QX*77", "PID*F****Desk lamp", "XYZ*partner*own", "PO1*2*6*CA*54**UP*036000291469", "CTT*2*30", "AMT*TT*562.8",
+];
+export const invoice = (total: string) => [
+  "BIG*20260316*INV-7731*20260302*PO-48213", "IT1*1*24*EA*9.95**UP*036000291452", "IT1*2*6*CA*54", `TDS*${total}`, "TXI*ST*28.14", "SAC*C*D240***3250", "SAC*A*F800***2000", "CTT*2",
+];
+
+/** A one-page PDF with the text "Hello". */
+export function tinyPdf(text = "Hello"): Uint8Array {
+  const stream = `BT /F1 48 Tf 40 60 Td (${text}) Tj ET`;
+  const objects = [
+    "<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+    "<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 160]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+    `<</Length ${stream.length}>>stream\n${stream}\nendstream`, "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>",
+  ];
+  let out = "%PDF-1.4\n";
+  const offsets = objects.map((body, i) => {
+    const at = out.length;
+    out += `${i + 1} 0 obj${body}endobj\n`;
+    return at;
+  });
+  const start = out.length;
+  out += `xref\n0 6\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}trailer<</Size 6/Root 1 0 R>>\nstartxref\n${start}\n%%EOF`;
+  return utf8(out);
+}
+
+export const largeJson = (rows: number, extra = "x") =>
+  `[\n${Array.from({ length: rows }, (_, i) => `  {"id": ${i + 1}, "sku": "${String(i + 1).padStart(8, "0")}", "city": "Zürich ${extra}", "items": [{"n": 1}, {"n": 2}]}`).join(",\n")}\n]\n`;
+export const largeXml = (rows: number, extra = "x") =>
+  `<?xml version="1.0"?>\n<list>\n${Array.from({ length: rows }, (_, i) => `  <row id="${i + 1}"><sku>${String(i + 1).padStart(8, "0")}</sku><city>Zürich ${extra}</city></row>`).join("\n")}\n</list>\n`;

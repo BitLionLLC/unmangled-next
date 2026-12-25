@@ -1,4 +1,5 @@
-export type ToolId = "split" | "zeros" | "encoding" | "duplicates" | "columns" | "merge" | "compare" | "dates" | "shopify";
+export type ToolId = "split" | "zeros" | "encoding" | "duplicates" | "columns" | "merge" | "compare" | "dates" | "shopify"
+  | "json" | "jsontable" | "xml" | "base64" | "edi850" | "edi810";
 
 export interface ToolInfo {
   id: ToolId;
@@ -12,6 +13,8 @@ export interface ToolInfo {
   metaTitle: string;
   metaDescription: string;
   related: ToolId[];
+  /** Never needs a pass, whatever the size. */
+  free?: true;
 }
 
 export const tools: Record<ToolId, ToolInfo> = {
@@ -113,6 +116,74 @@ export const tools: Record<ToolId, ToolInfo> = {
     metaDescription:
       "Check a Shopify product CSV for missing columns, bad handles, repeated variants, prices, and image links before you import. No upload.",
     related: ["columns", "compare", "encoding"],
+  },
+  json: {
+    id: "json",
+    slug: "fix-invalid-json",
+    problem: "Invalid JSON: find the line and fix it",
+    short: "Fix invalid JSON",
+    summary: "See the exact line, repair commas, quotes, comments, and keys, and check every change before you save.",
+    metaTitle: "Fix invalid JSON: find the exact line and repair it",
+    metaDescription:
+      "Find the exact line that breaks your JSON. Repair trailing commas, single quotes, comments, and unquoted keys, and see every change. Free, no upload.",
+    related: ["jsontable", "base64", "columns"],
+    free: true,
+  },
+  jsontable: {
+    id: "jsontable",
+    slug: "nested-json-to-excel",
+    problem: "Turn nested JSON into an Excel table",
+    short: "Nested JSON to Excel",
+    summary: "Flatten nested values into columns, and choose what happens to lists inside each record.",
+    metaTitle: "Nested JSON to Excel: choose how lists become rows",
+    metaDescription:
+      "Convert nested JSON to XLSX or CSV. Give each list item its own row, its own sheet, or one cell. Long IDs stay exact. Nothing is uploaded.",
+    related: ["json", "xml", "duplicates"],
+  },
+  xml: {
+    id: "xml",
+    slug: "xml-to-excel",
+    problem: "Turn an XML file into an Excel table",
+    short: "XML to Excel",
+    summary: "Find the part that repeats, pick the fields you need, and get one row for each record.",
+    metaTitle: "XML to Excel: pick the repeating record and the fields",
+    metaDescription:
+      "Convert an XML feed or export to XLSX or CSV. The repeating record is found for you, and you pick the columns. Runs in your browser, no upload.",
+    related: ["jsontable", "compare", "zeros"],
+  },
+  base64: {
+    id: "base64",
+    slug: "base64-to-file",
+    problem: "Turn Base64 text back into a file",
+    short: "Base64 to file",
+    summary: "Find out what the text really holds, look at it safely, and save it with the right file type.",
+    metaTitle: "Base64 to file: find the type, preview it, and save it",
+    metaDescription:
+      "Decode Base64 or a data: address to a PDF, image, or any other file. The type is detected and previewed on your device. Free, no upload.",
+    related: ["json", "xml", "encoding"],
+    free: true,
+  },
+  edi850: {
+    id: "edi850",
+    slug: "read-edi-850-purchase-order",
+    problem: "Read an EDI 850 purchase order",
+    short: "Read an EDI 850",
+    summary: "See the order, addresses, and line items in plain English, then save them as an Excel workbook.",
+    metaTitle: "Read an EDI 850 purchase order in plain English",
+    metaDescription:
+      "Open an X12 850 file and see the order number, dates, addresses, and line items in plain English. Export to Excel. Nothing is uploaded.",
+    related: ["edi810", "compare", "xml"],
+  },
+  edi810: {
+    id: "edi810",
+    slug: "read-edi-810-invoice",
+    problem: "Read an EDI 810 invoice and check its total",
+    short: "Read an EDI 810",
+    summary: "See the invoice in plain English, and find out if the lines, charges, and taxes add up to the total.",
+    metaTitle: "Read an EDI 810 invoice and check that it adds up",
+    metaDescription:
+      "Open an X12 810 file, see its lines, charges, and taxes in plain English, and check them against the invoice total. Export to Excel. No upload.",
+    related: ["edi850", "compare", "xml"],
   },
 };
 

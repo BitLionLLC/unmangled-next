@@ -32,7 +32,7 @@ export function ToolPage({ id, tool, children }: { id: ToolId; tool: ReactNode; 
         "@type": "Offer",
         price: "0",
         priceCurrency: site.currency,
-        description: `Free check and preview, and downloads up to ${site.freeRows} rows`,
+        description: info.free ? "Free for files of any size this tool can open" : `Free check and preview, and downloads up to ${site.freeRows} rows`,
       },
     },
     {

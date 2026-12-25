@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { type ReactNode, useId } from "react";
+import type { TableOptions } from "@/lib/tools/tables";
 import { type ToolId, toolPath, tools } from "@/config/tools";
 
 /** A scrollable table area that keyboard users can reach. */
@@ -136,5 +137,33 @@ export function FormulaCheck({ rows, exact, onChange, hint }: { rows: string | n
     >
       Make formulas safe in {rows}
     </Check>
+  );
+}
+
+/** Excel or CSV, for tools that make tables. */
+export function FormatChoice<O extends TableOptions>({ options, onChange, many }: { options: O; onChange(options: O): void; many?: boolean }) {
+  return (
+    <div className="space-y-2">
+      <Choice
+        legend="Save as"
+        value={options.format}
+        onChange={(format) => onChange({ ...options, format: format as TableOptions["format"] })}
+        options={[
+          { value: "xlsx", label: "Excel workbook", hint: many ? "Each table gets its own sheet." : undefined },
+          { value: "csv", label: "CSV", hint: many ? "Each table gets its own file." : undefined },
+        ]}
+      />
+      {options.format === "csv" && <FormulaCheck rows="the CSV" exact={options.exact} onChange={(exact) => onChange({ ...options, exact })} />}
+    </div>
+  );
+}
+
+/** The original text, for the "before" side. */
+export function Original({ label, text, open = false }: { label: string; text: string; open?: boolean }) {
+  return (
+    <details open={open} className="mb-4">
+      <summary className="w-fit py-1 font-semibold">{label}</summary>
+      <pre tabIndex={0} aria-label={label} className="mt-2 max-h-72 overflow-auto rounded-md border border-rule bg-page p-3 font-mono text-[0.9375rem]">{text}</pre>
+    </details>
   );
 }

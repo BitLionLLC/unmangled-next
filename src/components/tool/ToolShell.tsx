@@ -7,15 +7,15 @@ import { limits, site } from "@/config/site";
 import { type ToolId, toolPath, tools } from "@/config/tools";
 import { baseName, formatBytes, formatCount, plural } from "@/lib/format";
 import { handOff } from "@/lib/handoff";
-import type { FileFacts, Summary } from "@/lib/tools/types";
+import type { DocumentFacts, FileFacts, Summary } from "@/lib/tools/types";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
 import type { ReadOptions } from "@/lib/csv/read";
 import { useLicense } from "@/lib/license";
 import type { SavedWork } from "@/lib/work";
 import { BuyButton } from "../license/BuyButton";
 import { when } from "../license/LicensePanel";
-import { AddFile, DropZone, type Several } from "./DropZone";
-import { ReadSettings } from "./ReadSettings";
+import { AddFile, DropZone, type Input, type Several } from "./DropZone";
+import { EncodingChoice, ReadSettings } from "./ReadSettings";
 import { type Delivered, type Loaded, useTool } from "./useTool";
 
 export interface Finding {
@@ -25,7 +25,7 @@ export interface Finding {
 
 /** What every report holds. Tools for several files add the facts of each one. */
 export interface Reported {
-  facts: FileFacts;
+  facts: FileFacts | DocumentFacts;
   each?: FileFacts[];
 }
 
@@ -34,6 +34,8 @@ export interface ToolUi<Report extends Reported, Options, Preview> {
   sample(): File | File[];
   /** Set by tools that work on more than one file. */
   several?: Several;
+  /** Set by tools that read something other than a CSV. */
+  reads?: Input;
   /** `previous` holds the choices made before the same file was read another way. */
   initialOptions(report: Report, previous?: Options): Options;
   /** The one-sentence diagnosis. */
@@ -48,8 +50,21 @@ export interface ToolUi<Report extends Reported, Options, Preview> {
   outputRows(report: Report, preview: Preview): number;
   /** Fits "Download all 48,201 ___". */
   rowsNoun: string;
-  /** The single most useful next tool. "original" passes the visitor's own file along. */
-  next(report: Report): { to: ToolId; text: string; pass: "result" | "original" };
+  /** The button for tools that don't make rows, such as "Download the PDF". */
+  downloadLabel?(report: Report): string;
+  /** The single most useful next tool, if there is one. */
+  next(report: Report): Next<Options> | null;
+}
+
+export interface Next<Options> {
+  to: ToolId;
+  text: string;
+  /** "original" passes the visitor's own file along. */
+  pass: "result" | "original";
+  /** Makes the result in a form the next tool can read. */
+  as?(options: Options): Options;
+  /** Which of the files made that way to pass on. The first, unless set. */
+  file?: number;
 }
 
 export interface SettingsProps<Report, Options, Preview> {
@@ -122,6 +137,8 @@ export function ToolShell<Report extends Reported, Options, Preview>({
           pending={tool.pending}
           newest={tool.passedOn}
           onPending={(files) => void tool.load(files)}
+          reads={ui.reads}
+          free={tools[ui.id].free}
         />
       )}
       {loaded && (
@@ -171,6 +188,7 @@ export function ToolShell<Report extends Reported, Options, Preview>({
               <DownloadPanel
                 rows={ui.outputRows(loaded.report, loaded.preview)}
                 noun={ui.rowsNoun}
+                label={ui.downloadLabel?.(loaded.report)}
                 blocked={ui.blocked(loaded.report, loaded.preview)}
                 disabled={busy !== null}
                 unlocked={license?.active ? (license.plan === "pass" ? `Your pass is active until ${when(license.expiresAt)}.` : "Pro is active.") : null}
@@ -187,14 +205,14 @@ export function ToolShell<Report extends Reported, Options, Preview>({
 
 const busyText = { reading: "Checking your file…", building: "Building your download…", zipping: "Packing the ZIP…" };
 
-function readingFindings(facts: FileFacts, name: string | null): Finding[] {
+function readingFindings(facts: FileFacts | DocumentFacts, name: string | null): Finding[] {
   const findings: Finding[] = [];
   if (facts.encodingGuessed)
     findings.push({
       tone: "care",
       text: `${name ?? "This file"} doesn’t say how its text is encoded. Check that accented letters look right below. If they don’t, change “Read as” above.`,
     });
-  if (facts.blankLines)
+  if ("blankLines" in facts && facts.blankLines)
     findings.push({ tone: "care", text: `${plural(facts.blankLines, "blank line")}${name ? ` in ${name}` : ""} will be left out of the download.` });
   return findings;
 }
@@ -232,7 +250,7 @@ function FileBar<R extends Reported, O, P>({
                 {several?.roles && <span>{several.roles[i]}: </span>}
                 <strong className="font-mono">{file.name}</strong>{" "}
                 <span className="text-quiet">
-                  {formatBytes(file.size)}, {plural(each[i].rows, "row")}, {plural(each[i].columns.length, "column")}
+                  {formatBytes(file.size)}, {describeFacts(each[i])}
                 </span>
               </p>
               {!several && (
@@ -253,7 +271,7 @@ function FileBar<R extends Reported, O, P>({
                 </span>
               )}
             </div>
-            <ReadSettings facts={each[i]} read={several ? (read.each?.[i] ?? {}) : read} onChange={(one) => readOne(i, one)} />
+            <HowRead facts={each[i]} read={several ? (read.each?.[i] ?? {}) : read} onChange={(one) => readOne(i, one)} />
           </li>
         ))}
       </ul>
@@ -272,9 +290,18 @@ function FileBar<R extends Reported, O, P>({
   );
 }
 
+const describeFacts = (facts: FileFacts | DocumentFacts) =>
+  "about" in facts ? facts.about : `${plural(facts.rows, "row")}, ${plural(facts.columns.length, "column")}`;
+
+function HowRead({ facts, read, onChange }: { facts: FileFacts | DocumentFacts; read: ReadOptions; onChange(read: ReadOptions): void }) {
+  if (!("about" in facts)) return <ReadSettings facts={facts} read={read} onChange={onChange} />;
+  return facts.encoding ? <EncodingChoice encoding={facts.encoding} onChange={(encoding) => onChange({ encoding })} /> : null;
+}
+
 function DownloadPanel({
   rows,
   noun,
+  label,
   blocked,
   disabled,
   unlocked,
@@ -283,6 +310,8 @@ function DownloadPanel({
 }: {
   rows: number;
   noun: string;
+  /** Set by tools that don't make rows, which are always free. */
+  label?: string;
   blocked: string | null;
   disabled: boolean;
   /** Says what the license allows, or null without one. */
@@ -290,7 +319,7 @@ function DownloadPanel({
   work: SavedWork;
   onDownload(maxRows: number): void;
 }) {
-  const all = `Download all ${formatCount(rows)} ${noun}`;
+  const all = label ?? `Download all ${formatCount(rows)} ${noun}`;
   if (blocked)
     return (
       <>
@@ -298,7 +327,7 @@ function DownloadPanel({
         <p className="text-was" role="alert">{blocked}</p>
       </>
     );
-  if (rows <= site.freeRows || unlocked)
+  if (label || rows <= site.freeRows || unlocked)
     return (
       <>
         <h2 className="mb-3 text-xl">Download</h2>
@@ -306,7 +335,7 @@ function DownloadPanel({
           {all}
         </button>
         <p className="mt-3 text-quiet">
-          {rows > site.freeRows && unlocked} {work.files.length > 1 ? "Your original files stay as they are." : "You get a new file. Your original stays as it is."}
+          {!label && rows > site.freeRows && unlocked} {work.files.length > 1 ? "Your original files stay as they are." : "You get a new file. Your original stays as it is."}
         </p>
       </>
     );
@@ -349,7 +378,7 @@ function summaryText({ files, summary }: Delivered) {
     "",
     ...summary.notes.map((note) => `- ${note}`),
     "",
-    ...files.map((file) => `${file.name}: ${plural(file.rows, "row")}`),
+    ...files.map((file) => `${file.name}: ${file.rows === null ? formatBytes(file.blob.size) : plural(file.rows, "row")}`),
     "",
   ].join("\n");
 }
@@ -407,7 +436,7 @@ function Done({
               {file.name}
             </a>
             <span className="text-quiet">
-              {plural(file.rows, "row")}, {formatBytes(file.blob.size)}
+              {file.rows !== null && `${plural(file.rows, "row")}, `}{formatBytes(file.blob.size)}
             </span>
           </li>
         ))}
@@ -446,14 +475,16 @@ function NextStep<Report extends Reported, Options, Preview>({
 }) {
   const router = useRouter();
   const next = ui.next(loaded.report);
+  if (!next) return null;
   const go = async () => {
     let file: File = loaded.files[0];
     if (next.pass === "result") {
       // Checking a file is free at any size, so pass the whole result on, not the free part.
       const partial = delivered.summary.written < ui.outputRows(loaded.report, loaded.preview);
-      const result = partial ? await run(loaded, Infinity) : delivered;
+      const result = next.as ? await run({ ...loaded, options: next.as(loaded.options) }, Infinity) : partial ? await run(loaded, Infinity) : delivered;
       if (!result) return;
-      file = new File([result.files[0].blob], result.files[0].name);
+      const made = result.files[next.file ?? 0];
+      file = new File([made.blob], made.name);
     }
     handOff(next.to, file);
     router.push(toolPath(next.to));

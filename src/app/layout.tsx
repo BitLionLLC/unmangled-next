@@ -29,7 +29,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <header className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-x-6 gap-y-1 px-4 py-4 sm:px-6">
-          <Link href="/" className="inline-flex min-h-8 items-center text-xl font-bold text-ink no-underline">
+          <Link href="/" className="inline-flex min-h-8 items-center gap-2.5 text-xl font-bold text-ink no-underline">
+            {/* Decorative: the name beside it already says what this link is. */}
+            {/* eslint-disable-next-line @next/next/no-img-element -- next/image adds inline styles, which the security policy blocks. */}
+            <img src="/logo-header.png" alt="" width={45} height={36} />
             {site.name}
           </Link>
           <nav aria-label="Main" className="flex gap-6">

@@ -12,6 +12,19 @@ export interface Several {
   roles?: [string, string];
 }
 
+/** For tools that read something other than a CSV. */
+export interface Input {
+  /** Fits "Drop your ___ here" and "Choose a ___ file". */
+  name: string;
+  /** The article, when it isn't "a". */
+  article?: "an";
+  accept: string;
+  /** Label for the box to paste into. */
+  paste: string;
+  /** Name for pasted text. */
+  pastedAs: string;
+}
+
 const ACCEPT = ".csv,.tsv,.txt,.tab,text/csv,text/plain,text/tab-separated-values";
 
 /** Checks how many files were chosen. Two dropped at once are put in order of age, since a newer version is usually the later one. */
@@ -57,6 +70,8 @@ export function DropZone({
   pending,
   newest,
   onPending,
+  reads,
+  free,
 }: {
   onFiles(files: File[]): void;
   onError(message: string): void;
@@ -68,6 +83,9 @@ export function DropZone({
   /** The waiting file is the newer one, because another tool just made it. */
   newest: boolean;
   onPending(files: File[]): void;
+  reads?: Input;
+  /** The tool never needs a pass. */
+  free?: boolean;
 }) {
   const waiting = several ? pending : [];
   const have = waiting.length;
@@ -111,13 +129,13 @@ export function DropZone({
 
   const usePasted = () => {
     const value = text.current?.value ?? "";
-    if (!value.trim()) return onError("Paste some rows first, including the header row.");
+    if (!value.trim()) return onError(reads ? "Paste some text first." : "Paste some rows first, including the header row.");
     text.current!.value = "";
-    onFiles([new File([value], have ? `pasted-${have + 1}.csv` : "pasted.csv", { type: "text/csv" })]);
+    onFiles([new File([value], reads?.pastedAs ?? (have ? `pasted-${have + 1}.csv` : "pasted.csv"), { type: reads ? "text/plain" : "text/csv" })]);
   };
 
   const prompt = !several
-    ? "Drop your CSV here"
+    ? `Drop your ${reads?.name ?? "CSV"} here`
     : several.roles
       ? have ? `Now add the ${several.roles[newest ? 0 : 1].toLowerCase()}` : `Drop both CSVs here, or the ${several.roles[0].toLowerCase()} first`
       : have ? "Add another CSV" : "Drop your CSVs here";
@@ -148,10 +166,10 @@ export function DropZone({
           id={id}
           type="file"
           multiple={several !== undefined}
-          accept={ACCEPT}
+          accept={reads?.accept ?? ACCEPT}
           className="sr-only"
           tabIndex={-1}
-          aria-label={several ? "Choose CSV files" : "Choose a CSV file"}
+          aria-label={several ? "Choose CSV files" : reads ? `Choose ${reads.article ?? "a"} ${reads.name} file` : "Choose a CSV file"}
           onChange={(e) => {
             const files = [...(e.target.files ?? [])];
             e.target.value = "";
@@ -173,7 +191,7 @@ export function DropZone({
       {pasting && (
         <div className="mt-4">
           <label htmlFor={`${id}-text`} className="mb-1 block font-semibold">
-            Paste your rows, including the header
+            {reads?.paste ?? "Paste your rows, including the header"}
           </label>
           <textarea
             ref={text}
@@ -190,7 +208,9 @@ export function DropZone({
       )}
       <p className="mt-4 text-quiet">
         {several ? "Your files stay" : "Your file stays"} on this device.{" "}
-        {unlocked
+        {free
+          ? "This tool is free, with no limit on downloads."
+          : unlocked
           ? "Your license is active, so downloads have no row limit."
           : `Checking and previewing are free for any size, and so are downloads up to ${formatCount(site.freeRows)} rows. Bigger downloads need a $${site.pass.priceUsd} pass.`}
       </p>

@@ -47,7 +47,7 @@ export default function Home() {
       </ul>
       <p className="mt-8 max-w-[68ch]">
         Checking and previewing are free for a file of any size. Downloads are free up to {formatCount(site.freeRows)} rows,
-        with no account. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
+        with no account. Fixing JSON and decoding Base64 are always free. <Link href="/privacy">See how to confirm that nothing is uploaded</Link>.
       </p>
     </>
   );

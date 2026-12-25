@@ -16,7 +16,7 @@ export default function Page() {
       <h1 className="text-3xl sm:text-4xl">Pay only for bigger downloads</h1>
       <p className="mt-3 max-w-[60ch] text-lg text-quiet">
         Checking a file and previewing the fix are free at any size, with no account. So are downloads up to{" "}
-        {formatCount(site.freeRows)} rows.
+        {formatCount(site.freeRows)} rows. Fixing JSON and decoding Base64 never need a pass.
       </p>
       <div className="mt-8 divide-y divide-rule rounded-lg border border-edge bg-sheet">
         <section className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6">

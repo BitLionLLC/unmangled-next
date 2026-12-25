@@ -221,7 +221,7 @@ describe("rows with the wrong number of columns", () => {
     for (const extra of ["aside", "merge", "keep"] as const)
       for (const short of ["pad", "aside", "keep"] as const) {
         const { result } = await runColumns(fixtures.broken, { extra, short });
-        const inFiles = result.files.reduce((sum, f) => sum + f.rows, 0);
+        const inFiles = result.files.reduce((sum, f) => sum + f.rows!, 0);
         expect(inFiles).toBe(9);
         expect(result.summary.written + result.summary.skipped).toBe(9);
       }

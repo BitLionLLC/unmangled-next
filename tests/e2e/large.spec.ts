@@ -1,6 +1,6 @@
 import { rm, writeFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
-import { largeCsv } from "../fixtures";
+import { largeCsv, largeJson, largeXml, x12 } from "../fixtures";
 import { CANARY, diagnosis, expect, openTool, test, textOf } from "./guard";
 
 /** Longest time the page went without being able to respond, since the last call. */
@@ -67,4 +67,33 @@ test("the newer tools stay responsive with 200,000 rows", async ({ page }, info)
     expect(pause, slug).toBeLessThan(100);
   }
   await rm(path);
+});
+
+test("the document tools stay responsive with 200,000 records", async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const lines = Array.from({ length: 200_000 }, (_, i) => `PO1*${i + 1}*1*EA*1.00**SK*${CANARY}${i}`);
+  const cases: [slug: string, content: string][] = [
+    // A comma missing after every record, so the list of changes is long too.
+    ["fix-invalid-json", largeJson(200_000, CANARY).replaceAll("},\n", "}\n")],
+    ["nested-json-to-excel", largeJson(200_000, CANARY)],
+    ["xml-to-excel", largeXml(200_000, CANARY)],
+    ["base64-to-file", Buffer.from(largeCsv(200_000, CANARY)).toString("base64")],
+    ["read-edi-850-purchase-order", x12("850", [["BEG*00*SA*BIG**20260302", ...lines]])],
+  ];
+  for (const [slug, content] of cases) {
+    const path = info.outputPath("big.txt");
+    await writeFile(path, content);
+    await openTool(page, `/${slug}`);
+    await longestPause(page);
+    await page.getByLabel(/^Choose an? .+ file$/).setInputFiles(path);
+    await expect(diagnosis(page)).toBeVisible({ timeout: 30_000 });
+    const checking = await longestPause(page);
+    const button = page.getByRole("button", { name: /^Download / }).first();
+    await button.click();
+    await expect(page.getByTestId("summary")).toBeVisible({ timeout: 30_000 });
+    const building = await longestPause(page);
+    process.stdout.write(`      ${slug}: longest pause ${checking} ms checking, ${building} ms building\n`);
+    expect(Math.max(checking, building), slug).toBeLessThan(100);
+    await rm(path);
+  }
 });

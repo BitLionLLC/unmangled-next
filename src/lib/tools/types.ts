@@ -1,5 +1,5 @@
 import type { ReadOptions, ReadPlan } from "../csv/read";
-import type { Context } from "../csv/source";
+import type { Context, Encoding } from "../csv/source";
 
 /** How to read a file, plus the choices that change what a tool looks for. */
 export interface AnalyzeOptions extends ReadOptions {
@@ -23,10 +23,21 @@ export interface FileFacts extends ReadPlan {
   mixedLineEndings: boolean;
 }
 
+/** Facts about a file that isn't a CSV. */
+export interface DocumentFacts {
+  bytes: number;
+  /** Shown beside the file name, such as "3 orders". Never file data. */
+  about: string;
+  /** Left out when the text encoding doesn't matter. */
+  encoding?: Encoding;
+  encodingGuessed?: boolean;
+}
+
 export interface OutputFile {
   name: string;
   blob: Blob;
-  rows: number;
+  /** Null for files that aren't tables. */
+  rows: number | null;
 }
 
 /** Shown with every download. The four counts always describe rows, never cells. */

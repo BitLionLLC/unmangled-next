@@ -7,6 +7,25 @@ import type { FileFacts } from "@/lib/tools/types";
 
 const delimiterNames: Record<Delimiter, string> = { ",": "Comma", ";": "Semicolon", "\t": "Tab", "|": "Pipe" };
 
+/** For files where only the text encoding can be in doubt. */
+export function EncodingChoice({ encoding, onChange }: { encoding: Encoding; onChange(encoding: Encoding): void }) {
+  return (
+    <details className="mt-2">
+      <summary className="inline-block py-1 text-quiet">
+        Read as {encodingNames[encoding]}. <span className="text-action underline underline-offset-3">Change</span>
+      </summary>
+      <label className="mt-2 block">
+        <span className="mb-1 block font-semibold">Text encoding</span>
+        <select className="field" value={encoding} onChange={(e) => onChange(e.target.value as Encoding)}>
+          {Object.entries(encodingNames).map(([value, name]) => (
+            <option key={value} value={value}>{name}</option>
+          ))}
+        </select>
+      </label>
+    </details>
+  );
+}
+
 export function ReadSettings({
   facts,
   read,

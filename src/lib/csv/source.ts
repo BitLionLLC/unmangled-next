@@ -40,16 +40,18 @@ export interface DetectedEncoding {
   guessed: boolean;
 }
 
-export async function detectEncoding(blob: Blob, ctx: Context = quietContext): Promise<DetectedEncoding> {
+/** `wanted` names what the tool reads, for messages about files that are something else. */
+export async function detectEncoding(blob: Blob, ctx: Context = quietContext, wanted = "a CSV"): Promise<DetectedEncoding> {
+  const csv = wanted === "a CSV";
   const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
   if (startsWith(head, 0x50, 0x4b, 0x03, 0x04))
     throw new UserError(
-      "This is an Excel workbook or ZIP file, not a CSV. If it's a workbook, open it and save a copy as CSV first.",
+      `This is an Excel workbook or ZIP file, not ${wanted}.${csv ? " If it's a workbook, open it and save a copy as CSV first." : ""}`,
     );
   if (startsWith(head, 0xd0, 0xcf, 0x11, 0xe0))
-    throw new UserError("This is an older Excel workbook (.xls), not a CSV. Open it in Excel and save a copy as CSV first.");
+    throw new UserError(`This is an older Office file (.xls or .doc), not ${wanted}.${csv ? " Open it in Excel and save a copy as CSV first." : ""}`);
   if (startsWith(head, 0x25, 0x50, 0x44, 0x46))
-    throw new UserError("This is a PDF, not a CSV. Export the data as CSV from the program that made it.");
+    throw new UserError(`This is a PDF, not ${wanted}.${csv ? " Export the data as CSV from the program that made it." : ""}`);
 
   if (startsWith(head, 0xef, 0xbb, 0xbf)) return { encoding: "utf-8", hasBom: true, guessed: false };
   if (startsWith(head, 0xff, 0xfe)) return { encoding: "utf-16le", hasBom: true, guessed: false };
@@ -65,7 +67,7 @@ export async function detectEncoding(blob: Blob, ctx: Context = quietContext): P
   if (zerosOdd + zerosEven > 0) {
     if (zerosOdd > head.length / 8 && zerosEven === 0) return { encoding: "utf-16le", hasBom: false, guessed: true };
     if (zerosEven > head.length / 8 && zerosOdd === 0) return { encoding: "utf-16be", hasBom: false, guessed: true };
-    throw new UserError("This file doesn't look like text, so it can't be read as a CSV.");
+    throw new UserError(`This file doesn't look like text, so it can't be read as ${wanted}.`);
   }
 
   const strict = new TextDecoder("utf-8", { fatal: true });
