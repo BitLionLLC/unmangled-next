@@ -31,7 +31,7 @@ const answers = [
   },
   {
     q: "Which files can I open?",
-    a: "CSV and other text tables separated by commas, semicolons, tabs, or pipes. Also JSON and JSON Lines, XML, Base64 text, and X12 EDI 850 and 810 documents. Excel workbooks can be made here but not opened, so save a sheet as CSV first.",
+    a: "CSV and other text tables separated by commas, semicolons, tabs, or pipes. Also JSON and JSON Lines, XML, Base64 text, OFX, QFX, and QBO bank files, and X12 EDI 850, 855, 856, 810, and 997 documents. Excel workbooks (.xlsx) open too, one sheet at a time. Zeros that Excel already dropped can’t come back from a workbook, so use the original CSV for those.",
   },
   {
     q: "Will it change something without telling me?",

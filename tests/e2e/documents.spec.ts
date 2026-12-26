@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import type { Page } from "@playwright/test";
 import { strFromU8, unzipSync } from "fflate";
-import { invoice, order, tinyPdf, x12 } from "../fixtures";
+import { invoice, order, receipt, reply, shipment, tinyPdf, x12 } from "../fixtures";
 import { CANARY, diagnosis, dropOther, expect, openTool, test, textOf } from "./guard";
 
 async function download(page: Page, name: string | RegExp) {
@@ -133,6 +133,24 @@ test("EDI 810: says when the total is wrong, and compares its lines with another
   await download(page, "Download all 2 lines");
   await page.getByRole("button", { name: "Compare two CSVs" }).click();
   await expect(page.getByLabel("Files so far")).toContainText(`${CANARY}-lines.csv`);
+});
+
+test("EDI 856: items with their cartons and orders", async ({ page }) => {
+  await openTool(page, "/read-edi-856-ship-notice");
+  await dropOther(page, `${CANARY}.edi`, x12("856", [shipment]));
+  await expect(diagnosis(page)).toHaveText("This shipment has 3 item lines in 2 cartons.");
+  await expect(page.getByTestId("lines")).toContainText("PO-1PALLET1CARTON1110each");
+  await download(page, "Download all 3 lines");
+});
+
+test("EDI 855 and 997: what was accepted, in one sentence", async ({ page }) => {
+  await openTool(page, "/read-edi-855-order-acknowledgment");
+  await dropOther(page, "a.edi", x12("855", [reply]));
+  await expect(diagnosis(page)).toHaveText("The seller didn’t accept this order exactly as it was.");
+  await openTool(page, "/read-edi-997-functional-acknowledgment");
+  await dropOther(page, "b.edi", x12("997", [receipt]));
+  await expect(diagnosis(page)).toHaveText("1 of 2 documents was rejected.");
+  await expect(page.getByTestId("lines")).toContainText("value 3 isn’t one of the allowed codes");
 });
 
 test("a file of the wrong kind gets a useful message", async ({ page }) => {

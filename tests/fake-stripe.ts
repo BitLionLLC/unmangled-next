@@ -118,6 +118,10 @@ export class FakeStripe {
     if (method === "POST" && path === "/v1/checkout/sessions") return [200, this.createSession(params)];
     if (method === "POST" && path === "/v1/billing_portal/sessions")
       return [200, { id: "bps_1", object: "billing_portal.session", url: `http://localhost:${this.port}/portal?customer=${params.customer}` }];
+    if (path === "/v1/customers") return list(all.filter((o) => o.object === "customer" && o.email === params.email));
+    if (path === "/v1/subscriptions") return list(all.filter((o) => o.object === "subscription" && o.customer === params.customer && o.status !== "canceled"));
+    if (path === "/v1/checkout/sessions" && params.customer_details)
+      return list(all.filter((o) => o.object === "checkout.session" && o.status === params.status && o.customer_details?.email === params.customer_details.email));
     if (path === "/v1/checkout/sessions") return list(all.filter((o) => o.object === "checkout.session" && o.payment_intent === params.payment_intent));
     if (path === "/v1/invoice_payments")
       return list(all.filter((o) => o.object === "invoice_payment" && (params.invoice ? o.invoice === params.invoice : o.payment.payment_intent === params.payment?.payment_intent)));

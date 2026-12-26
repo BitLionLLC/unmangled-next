@@ -55,6 +55,7 @@ export function rowWriter(delimiter: string, exact: boolean) {
 
 /** Reports one part of a job, so several passes over a file share one progress bar. */
 export const phase = (ctx: Context, from: number, to: number): Context => ({
+  shared: ctx.shared,
   isCancelled: ctx.isCancelled,
   progress: (done, total) => ctx.progress(from + (to - from) * (total ? done / total : 1), 1),
 });

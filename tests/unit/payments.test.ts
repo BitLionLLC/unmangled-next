@@ -5,6 +5,7 @@ import { createTransport } from "nodemailer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as activate } from "@/app/api/license/activate/route.api";
 import { POST as claim } from "@/app/api/license/claim/route.api";
+import { POST as recover } from "@/app/api/license/recover/route.api";
 import { POST as refresh } from "@/app/api/license/refresh/route.api";
 import { POST as checkout } from "@/app/api/checkout/route.api";
 import { POST as portal } from "@/app/api/portal/route.api";
@@ -12,7 +13,7 @@ import { POST as deleteRecipes } from "@/app/api/recipes/delete/route.api";
 import { POST as listRecipes } from "@/app/api/recipes/list/route.api";
 import { POST as saveRecipe } from "@/app/api/recipes/save/route.api";
 import { POST as webhook } from "@/app/api/stripe-webhook/route.api";
-import { newKey, normalizeKey, readToken } from "@/server/license";
+import { issueManageToken, newKey, normalizeKey, readManageToken, readToken } from "@/server/license";
 import { priceId } from "@/server/prices";
 import { FakeStripe } from "../fake-stripe";
 
@@ -225,6 +226,96 @@ describe("Pro", () => {
     const { id } = await buy("pass");
     const { token } = (await post(claim, { session: id })).body;
     expect((await post(portal, { token })).status).toBe(422);
+  });
+});
+
+describe("subscribing twice", () => {
+  it("is refused while Pro is active or unpaid, and allowed once it has ended", async () => {
+    const { id, session } = await buy("pro");
+    const { token } = (await post(claim, { session: id })).body;
+    const again = () => post(checkout, { plan: "pro", from: "/pricing", token });
+    expect(await again()).toMatchObject({ status: 409, body: { error: expect.stringContaining("already have Pro") } });
+    const sub = fake.get(session.subscription);
+    sub.status = "past_due";
+    await send(fake.event("customer.subscription.updated", sub));
+    expect((await again()).body.error).toContain("update your card");
+    sub.status = "canceled";
+    await send(fake.event("customer.subscription.deleted", sub));
+    expect((await again()).status).toBe(200);
+    expect((await post(checkout, { plan: "pro", from: "/pricing", token: "made.up" })).status).toBe(200);
+  });
+});
+
+describe("a lost license", () => {
+  const mails = () => sendMail.mock.calls.map(([mail]) => mail);
+  const buyAs = async (plan: "pass" | "pro", email: string) => {
+    const bought = await buy(plan);
+    Object.assign(bought.session, { status: "complete", customer_details: { email } });
+    return bought;
+  };
+  const keyIn = (text: string) => /License key: (\S+)/.exec(text)![1];
+  const linkIn = (text: string) => /https:\S+#manage=(\S+)/.exec(text)![1];
+
+  it("comes back by email with a key that works and a link for canceling", async () => {
+    const { session } = await buyAs("pro", "pat@example.test");
+    expect(await post(recover, { email: " Pat@Example.test " })).toEqual({ status: 200, body: { sent: true } });
+    expect(mails()).toHaveLength(1);
+    expect(mails()[0].to).toBe("Pat@Example.test");
+    expect(mails()[0].text).toContain("https://unmangled.com/pricing#manage=");
+    expect((await post(activate, { key: keyIn(mails()[0].text) })).body.plan).toBe("pro");
+    expect((await post(portal, { token: linkIn(mails()[0].text) })).body.url).toContain(session.customer);
+  });
+
+  it("answers the same for a stranger, and sends nothing", async () => {
+    await buyAs("pass", "pat@example.test");
+    expect(await post(recover, { email: "someone@example.test" })).toEqual({ status: 200, body: { sent: true } });
+    expect(mails()).toHaveLength(0);
+    expect((await post(recover, { email: "not an address" })).status).toBe(422);
+    vi.stubEnv("SMTP_PASS", "");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await post(recover, { email: "someone@example.test" })).status).toBe(503);
+    log.mockRestore();
+  });
+
+  it("can't be used to fill a mailbox, and works even after five keys", async () => {
+    const { id } = await buyAs("pass", "five@example.test");
+    for (let i = 0; i < 5; i++) await post(claim, { session: id });
+    for (let i = 0; i < 3; i++) await post(recover, { email: "five@example.test" });
+    expect(mails()).toHaveLength(1);
+    expect(mails()[0].text).not.toContain("#manage=");
+    expect((await post(activate, { key: keyIn(mails()[0].text) })).status).toBe(200);
+    at(Date.now() + 11 * 60_000);
+    await post(recover, { email: "five@example.test" });
+    expect(mails()).toHaveLength(2);
+  });
+
+  it("covers unpaid Pro, but not passes that ended, ended subscriptions, or other apps", async () => {
+    const unpaid = fake.get((await buyAs("pro", "a@example.test")).session.subscription);
+    unpaid.status = "past_due";
+    unpaid.items.data[0].current_period_start -= 10 * 86400;
+    await post(recover, { email: "a@example.test" });
+    expect((await post(portal, { token: linkIn(mails()[0].text) })).status).toBe(200);
+    sendMail.mockClear();
+    fake.get((await buyAs("pro", "b@example.test")).session.subscription).status = "canceled";
+    const pass = await buyAs("pass", "b@example.test");
+    fake.chargeOf(pass.id).created -= 2 * 86400;
+    const foreign = await buyAs("pass", "b@example.test");
+    foreign.session.metadata = {};
+    await post(recover, { email: "b@example.test" });
+    expect(mails()).toHaveLength(0);
+  });
+
+  it("links expire, can't be forged, and aren't licenses", async () => {
+    const { session } = await buyAs("pro", "pat@example.test");
+    const secret = process.env.LICENSE_SECRET!;
+    const link = issueManageToken(session.subscription, secret);
+    expect(readManageToken(link, secret)).toBe(session.subscription);
+    expect(readManageToken(link, secret, Date.now() + 25 * HOUR)).toBeNull();
+    expect(readManageToken(link, "another-secret-that-is-long-enough-xx")).toBeNull();
+    expect((await post(refresh, { token: link })).status).toBe(410);
+    expect((await post(portal, { token: `${link}x` })).body.error).toContain("expired");
+    const { token } = (await post(claim, { session: session.id })).body;
+    expect(readManageToken(token, secret)).toBeNull();
   });
 });
 

@@ -26,6 +26,19 @@ export function EncodingChoice({ encoding, onChange }: { encoding: Encoding; onC
   );
 }
 
+/** For Excel workbooks, where the sheet is the only thing in doubt. */
+export function SheetPicker({ sheets, sheet, onChange }: { sheets: string[]; sheet: string; onChange(sheet: string): void }) {
+  if (sheets.length < 2) return <p className="mt-2 py-1 break-words text-quiet">Read from the sheet “{sheet}”.</p>;
+  return (
+    <label className="mt-2 block">
+      <span className="mb-1 block font-semibold">Sheet</span>
+      <select className="field max-w-full" value={sheet} onChange={(e) => onChange(e.target.value)}>
+        {sheets.map((name) => <option key={name}>{name}</option>)}
+      </select>
+    </label>
+  );
+}
+
 export function ReadSettings({
   facts,
   read,

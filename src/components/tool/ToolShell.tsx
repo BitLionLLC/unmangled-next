@@ -11,7 +11,7 @@ import { blocked } from "@/lib/tools/blocked";
 import type { DocumentFacts, FileFacts } from "@/lib/tools/types";
 import type { AnalyzeOptions } from "@/lib/worker/protocol";
 import type { ReadOptions } from "@/lib/csv/read";
-import { makes, reads, repeatable, type Step, toStep } from "@/lib/recipes/steps";
+import { makes, opensWorkbooks, reads, repeatable, type Step, toStep } from "@/lib/recipes/steps";
 import { useLicense } from "@/lib/license";
 import type { SavedWork } from "@/lib/work";
 import { BuyButton } from "../license/BuyButton";
@@ -19,7 +19,7 @@ import { when } from "../license/LicensePanel";
 import { Batch } from "./Batch";
 import { countsOf, FileLinks, fileLine, SaveSummary, summaryLines } from "./downloads";
 import { AddFile, DropZone, type Input, type Several } from "./DropZone";
-import { EncodingChoice, ReadSettings } from "./ReadSettings";
+import { EncodingChoice, ReadSettings, SheetPicker } from "./ReadSettings";
 import { SaveRecipe } from "./SaveRecipe";
 import { ToolChoices } from "./ToolChoices";
 import { type Delivered, type Loaded, useTool } from "./useTool";
@@ -133,21 +133,22 @@ export function ToolShell<Report extends Reported, Options, Preview>({
       )}
       {!loaded && !busy && (
         <DropZone
-          onFiles={(added) => !ui.several ? void tool.load(added.slice(0, 1), {}, { extra: added.slice(1) }) : void tool.load(tool.passedOn && ui.several.roles ? [...added, ...tool.pending] : [...tool.pending, ...added])}
+          onFiles={(added) => !ui.several ? void tool.load(added.slice(0, 1), {}, { extra: added.slice(1) }) : void tool.load(tool.passedOn && ui.several.byAge ? [...added, ...tool.pending] : [...tool.pending, ...added])}
           onError={tool.setError}
           sample={() => [ui.sample()].flat()}
           unlocked={license?.active ?? false}
           several={ui.several}
           pending={tool.pending}
-          newest={tool.passedOn}
+          newest={tool.passedOn && (ui.several?.byAge ?? false)}
           onPending={(files) => void tool.load(files)}
           reads={ui.reads}
+          workbooks={opensWorkbooks(ui.id)}
           free={tools[ui.id].free}
         />
       )}
       {loaded && (
         <>
-          <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} reads={ui.reads} extra={extra} onExtra={tool.setExtra} onFiles={(files, read) => void tool.load(files, read)} onError={tool.setError} />
+          <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} reads={ui.reads} workbooks={opensWorkbooks(ui.id)} extra={extra} onExtra={tool.setExtra} onFiles={(files, read) => void tool.load(files, read, { extra, why: tool.why })} onError={tool.setError} />
           {restored && (
             <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your {names.length + extra.length > 1 ? "files" : "file"} and settings are back as you left them.</p>
           )}
@@ -253,6 +254,7 @@ function FileBar<R extends Reported, O, P>({
   loaded,
   several,
   reads,
+  workbooks,
   extra,
   onExtra,
   onReset,
@@ -263,6 +265,7 @@ function FileBar<R extends Reported, O, P>({
   loaded: Loaded<R, O, P>;
   several?: Several;
   reads?: Input;
+  workbooks: boolean;
   /** More files that get the same settings. */
   extra: File[];
   onExtra(files: File[]): void;
@@ -273,12 +276,16 @@ function FileBar<R extends Reported, O, P>({
 }) {
   const { files, report, read } = loaded;
   const each = report.each ?? [report.facts];
+  const matching = { trim: read.trim, ignoreCase: read.ignoreCase, ignoreZeros: read.ignoreZeros };
   /** Positions of columns mean nothing once the files change, but how to read each file still holds. */
   const arrange = (order: number[], added: File[] = []) =>
-    onFiles([...order.map((i) => files[i]), ...added], { trim: read.trim, ignoreCase: read.ignoreCase, each: order.map((i) => read.each?.[i] ?? {}) });
+    onFiles([...order.map((i) => files[i]), ...added], { ...matching, each: order.map((i) => read.each?.[i] ?? {}) });
   const readOne = (i: number, one: ReadOptions) =>
-    several ? onReread({ each: files.map((_, j) => (j === i ? one : (read.each?.[j] ?? {}))), columns: undefined, skip: undefined }) : onReread(one);
+    several ? onReread({ each: files.map((_, j) => (j === i ? one : (read.each?.[j] ?? {}))), columns: undefined, skip: undefined, pairs: undefined }) : onReread(one);
   const order = [...files.keys()];
+  /** Another sheet has other columns, so choices about columns start over. */
+  const pickSheet = (i: number, sheet: string) =>
+    onFiles(files, { ...matching, ...(several ? { each: files.map((_, j) => (j === i ? { sheet } : (read.each?.[j] ?? {}))) } : { sheet }) });
   return (
     <div className="border-b border-rule px-5 py-4 sm:px-6">
       <ul className="space-y-3">
@@ -310,15 +317,15 @@ function FileBar<R extends Reported, O, P>({
                 </span>
               )}
             </div>
-            <HowRead facts={each[i]} read={several ? (read.each?.[i] ?? {}) : read} onChange={(one) => readOne(i, one)} />
+            <HowRead facts={each[i]} read={several ? (read.each?.[i] ?? {}) : read} onChange={(one) => readOne(i, one)} onSheet={(sheet) => pickSheet(i, sheet)} />
           </li>
         ))}
       </ul>
       {several && <p className="mt-2 flex flex-wrap gap-x-6">
-        {files.length < several.most && <AddFile several={several} have={files.length} onFiles={(added) => arrange(order, added)} onError={onError}>Add another file</AddFile>}
+        {files.length < several.most && <AddFile several={several} have={files.length} workbooks={workbooks} onFiles={(added) => arrange(order, added)} onError={onError}>Add another file</AddFile>}
         {several.roles && (
           <button type="button" className="btn-link" onClick={() => arrange([1, 0])}>
-            Swap old and new
+            {several.swap}
           </button>
         )}
         <button type="button" className="btn-link" onClick={onReset}>
@@ -342,7 +349,7 @@ function FileBar<R extends Reported, O, P>({
               </ul>
             </details>
           )}
-          <AddFile have={1 + extra.length} reads={reads} onFiles={(added) => onExtra([...extra, ...added])} onError={onError}>
+          <AddFile have={1 + extra.length} reads={reads} workbooks={workbooks} onFiles={(added) => onExtra([...extra, ...added])} onError={onError}>
             {extra.length ? "Add more files" : "Fix more files with the same settings"}
           </AddFile>
         </div>
@@ -354,7 +361,8 @@ function FileBar<R extends Reported, O, P>({
 const describeFacts = (facts: FileFacts | DocumentFacts) =>
   "about" in facts ? facts.about : `${plural(facts.rows, "row")}, ${plural(facts.columns.length, "column")}`;
 
-function HowRead({ facts, read, onChange }: { facts: FileFacts | DocumentFacts; read: ReadOptions; onChange(read: ReadOptions): void }) {
+function HowRead({ facts, read, onChange, onSheet }: { facts: FileFacts | DocumentFacts; read: ReadOptions; onChange(read: ReadOptions): void; onSheet(sheet: string): void }) {
+  if ("sheet" in facts && facts.sheet) return <SheetPicker {...facts.sheet} onChange={onSheet} />;
   if (!("about" in facts)) return <ReadSettings facts={facts} read={read} onChange={onChange} />;
   return facts.encoding ? <EncodingChoice encoding={facts.encoding} onChange={(encoding) => onChange({ encoding })} /> : null;
 }

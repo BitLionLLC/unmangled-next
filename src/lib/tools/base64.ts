@@ -1,3 +1,4 @@
+import type { EdiType } from "../edi/types";
 import { type Context, readText } from "../csv/source";
 import { chooseEncoding } from "../document";
 import { UserError } from "../errors";
@@ -6,7 +7,7 @@ import { limits } from "@/config/site";
 import type { DocumentFacts, Tool } from "./types";
 
 /** Which tool can take the decoded file further. */
-export type Follow = "csv" | "json" | "xml" | "edi850" | "edi810";
+export type Follow = "csv" | "json" | "xml" | `edi${EdiType}`;
 
 export interface FileKind {
   name: string;
@@ -111,7 +112,7 @@ export function detectKind(bytes: Uint8Array, tail: Uint8Array = bytes): FileKin
   if (text === null) return kind("file of an unknown type", "bin", BINARY);
   const start = text.trimStart();
   if (/^ISA[^A-Za-z0-9\s]/.test(start)) {
-    const type = /[^A-Za-z0-9]ST[^A-Za-z0-9](8[15]0)[^A-Za-z0-9]/.exec(start)?.[1];
+    const type = /[^A-Za-z0-9]ST[^A-Za-z0-9](850|855|856|810|997)[^A-Za-z0-9]/.exec(start)?.[1];
     return kind("X12 EDI file", "edi", "text/plain", "text", type ? { follow: `edi${type}` as Follow } : {});
   }
   if (/^(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE svg[^>]*>\s*)?<svg[\s>]/i.test(start)) return kind("SVG image", "svg", "image/svg+xml", "text", { risky: true });

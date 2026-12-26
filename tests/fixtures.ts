@@ -1,3 +1,6 @@
+import { zipSync } from "fflate";
+import type { EdiType } from "@/lib/edi/types";
+
 /**
  * Test files, built in code so that editors and git can't quietly change their line
  * endings, byte order marks, or encodings.
@@ -86,11 +89,11 @@ export function largeCsv(rows: number, extra = ""): string {
 }
 
 /** An X12 file. The separators are settable, because real files differ. */
-export function x12(type: "850" | "810", documents: string[][], { element = "*", segment = "~\n", component = ">", trim = false } = {}): string {
+export function x12(type: EdiType, documents: string[][], { element = "*", segment = "~\n", component = ">", trim = false } = {}): string {
   const pad = (text: string, length: number) => (trim ? text : text.padEnd(length));
   const all = [
     ["ISA", "00", pad("", 10), "00", pad("", 10), "ZZ", pad("SENDER", 15), "ZZ", pad("RECEIVER", 15), "260302", "0915", "U", "00401", "000000101", "0", "T", component].join("*"),
-    `GS*${type === "850" ? "PO" : "IN"}*SENDER*RECEIVER*20260302*0915*1*X*004010`,
+    `GS*${{ "850": "PO", "855": "PR", "856": "SH", "810": "IN", "997": "FA" }[type]}*SENDER*RECEIVER*20260302*0915*1*X*004010`,
     ...documents.flatMap((body, i) => [`ST*${type}*000${i + 1}`, ...body, `SE*${body.length + 2}*000${i + 1}`]),
     `GE*${documents.length}*1`,
     "IEA*1*000000101",
@@ -105,6 +108,19 @@ export const order = [
 export const invoice = (total: string) => [
   "BIG*20260316*INV-7731*20260302*PO-48213", "IT1*1*24*EA*9.95**UP*036000291452", "IT1*2*6*CA*54", `TDS*${total}`, "TXI*ST*28.14", "SAC*C*D240***3250", "SAC*A*F800***2000", "CTT*2",
 ];
+
+export const reply = [
+  "BAK*00*AC*PO-48213*20260302*****20260303", "N1*SE*Northlight", "PO1*1*24*EA*9.95**UP*036000291452", "PID*F****Desk lamp", "ACK*IQ*20*EA*069*20260309", "ACK*IB*4*EA*069*20260320",
+  "PO1*2*6*CA*54", "ACK*IA*6*CA", "PO1*3*12*EA*7.5", "ACK*IR*12*EA", "CTT*3*42",
+];
+/** Two orders. The first has two cartons on a pallet, and the second has none. */
+export const shipment = [
+  "BSN*00*SH-1*20260309*1540*0001", "HL*1**S*1", "TD1*CTN25*2****G*61*LB", "REF*BM*BL-5", "DTM*011*20260309", "N1*ST*Harbor Goods*92*0044", "N4*Reno*NV*89501",
+  "HL*2*1*O*1", "PRF*PO-1***20260302", "N1*BY*Store*92*0101", "HL*3*2*T*1", "MAN*GM*PALLET1", "HL*4*3*P*1", "MAN*GM*CARTON1", "HL*5*4*I*0", "LIN*1*UP*036000291452", "SN1*1*10*EA**12*EA", "PID*F****Desk lamp",
+  "HL*6*3*P*1", "MAN*GM*CARTON2", "TD1*CTN25*1", "HL*7*6*I*0", "LIN*1*UP*036000291452", "SN1*1*2*EA",
+  "HL*8*1*O*1", "PRF*PO-2", "HL*9*8*I*0", "LIN*7*SK*B-2", "SN1**3*CA", "CTT*9*15",
+];
+export const receipt = ["AK1*IN*1042*004010", "AK2*810*0001", "AK5*A", "AK2*810*0002", "AK3*IT1*9**8", "AK4*3*355*7*EACH", "AK3*TDS*14**3", "AK5*R*5", "AK9*P*2*2*1"];
 
 /** A one-page PDF with the text "Hello". */
 export function tinyPdf(text = "Hello"): Uint8Array {
@@ -129,3 +145,37 @@ export const largeJson = (rows: number, extra = "x") =>
   `[\n${Array.from({ length: rows }, (_, i) => `  {"id": ${i + 1}, "sku": "${String(i + 1).padStart(8, "0")}", "city": "Zürich ${extra}", "items": [{"n": 1}, {"n": 2}]}`).join(",\n")}\n]\n`;
 export const largeXml = (rows: number, extra = "x") =>
   `<?xml version="1.0"?>\n<list>\n${Array.from({ length: rows }, (_, i) => `  <row id="${i + 1}"><sku>${String(i + 1).padStart(8, "0")}</sku><city>Zürich ${extra}</city></row>`).join("\n")}\n</list>\n`;
+
+export interface SheetXml {
+  name: string;
+  /** The rows, as XML. */
+  rows: string;
+  state?: string;
+}
+
+/** A workbook put together by hand, to include what Excel writes and our own writer doesn't. */
+export function xlsx(sheets: SheetXml[], { strings = [] as string[], formats = [] as string[], from1904 = false, extra = {} as Record<string, string> } = {}): Uint8Array {
+  const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const link = (id: string, type: string, target: string) => `<Relationship Id="${id}" Type="${rel}/${type}" Target="${target}"/>`;
+  const relationships = (links: string) => `<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${links}</Relationships>`;
+  const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;");
+  const parts: Record<string, string> = {
+    "_rels/.rels": relationships(link("rId1", "officeDocument", "xl/workbook.xml")),
+    "xl/workbook.xml": `<?xml version="1.0"?><workbook xmlns="${main}" xmlns:r="${rel}"><workbookPr${from1904 ? ' date1904="1"' : ""}/><sheets>${sheets
+      .map((s, i) => `<sheet name="${escape(s.name)}" sheetId="${i + 1}"${s.state ? ` state="${s.state}"` : ""} r:id="rId${i + 1}"/>`).join("")}</sheets></workbook>`,
+    "xl/_rels/workbook.xml.rels": relationships(
+      sheets.map((_, i) => link(`rId${i + 1}`, "worksheet", `worksheets/sheet${i + 1}.xml`)).join("") + link("rId98", "sharedStrings", "/xl/sharedStrings.xml") + link("rId99", "styles", "styles.xml"),
+    ),
+    "xl/sharedStrings.xml": `<?xml version="1.0"?><sst xmlns="${main}">${strings.map((s) => `<si>${s}</si>`).join("")}</sst>`,
+    // Style 1 uses the first format, and so on. A number is one of Excel's own formats.
+    "xl/styles.xml": `<?xml version="1.0"?><styleSheet xmlns="${main}"><numFmts>${formats.map((f, i) => (/^\d+$/.test(f) ? "" : `<numFmt numFmtId="${200 + i}" formatCode="${escape(f)}"/>`)).join("")}</numFmts><cellStyleXfs><xf numFmtId="14"/></cellStyleXfs><cellXfs><xf numFmtId="0"/>${formats
+      .map((f, i) => `<xf numFmtId="${/^0*[1-9]\d$/.test(f) ? f : 200 + i}"/>`).join("")}</cellXfs></styleSheet>`,
+  };
+  sheets.forEach((s, i) => (parts[`xl/worksheets/sheet${i + 1}.xml`] = `<?xml version="1.0"?><worksheet xmlns="${main}"><sheetData>${s.rows}</sheetData></worksheet>`));
+  return zipSync(Object.fromEntries(Object.entries({ ...parts, ...extra }).map(([name, text]) => [name, utf8(text)])));
+}
+
+/** Rows of plain cells: numbers as numbers, everything else as text in the cell. */
+export const sheetRows = (rows: (string | number | null)[][]) =>
+  rows.map((cells, r) => `<row r="${r + 1}">${cells.map((v, c) => (v === null ? "" : typeof v === "number" ? `<c r="${String.fromCharCode(65 + c)}${r + 1}"><v>${v}</v></c>` : `<c r="${String.fromCharCode(65 + c)}${r + 1}" t="inlineStr"><is><t>${v}</t></is></c>`)).join("")}</row>`).join("");

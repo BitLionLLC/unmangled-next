@@ -1,4 +1,4 @@
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ConvexHttpClient } from "convex/browser";
 import { api } from "../../convex/_generated/api";
@@ -19,6 +19,8 @@ export interface Store {
   savePurchase(purchase: Omit<Entitlement, "keys">): Promise<Entitlement>;
   /** Links a key's hash to a purchase. False when it already has `max` keys. */
   addKey(ref: string, hash: string, max: number): Promise<boolean>;
+  /** Adds a key even when there are `max`, by dropping the oldest. False if done less than `gap` milliseconds ago. */
+  replaceKey(ref: string, hash: string, max: number, gap: number): Promise<boolean>;
   findByKey(hash: string): Promise<Entitlement | null>;
   hasEvent(id: string): Promise<boolean>;
   addEvent(id: string): Promise<void>;
@@ -43,6 +45,7 @@ export function convexStore(client: Pick<ConvexHttpClient, "query" | "mutation">
     savePurchase: ({ plan, ref, customer, status, until }) =>
       client.mutation(api.licenses.savePurchase, { ...caller, purchase: { plan, ref, customer, status, until } }),
     addKey: (ref, hash, max) => client.mutation(api.licenses.addKey, { ...caller, ref, hash, max }),
+    replaceKey: (ref, hash, max, gap) => client.mutation(api.licenses.replaceKey, { ...caller, ref, hash, max, gap }),
     findByKey: (hash) => client.query(api.licenses.findByKey, { ...caller, hash }),
     hasEvent: (eventId) => client.query(api.licenses.hasEvent, { ...caller, eventId }),
     addEvent: async (eventId) => void (await client.mutation(api.licenses.addEvent, { ...caller, eventId })),
@@ -69,6 +72,7 @@ export function folderStore(dir: string): Store {
     await rename(temporary, path(key));
   }
   const getPurchase = (ref: string) => get<Entitlement>(`ent/${ref}`);
+  const keysOf = async (ref: string) => (await get<string[]>(`keys/${ref}`)) ?? [];
   const listRecipes = async (ref: string) => (await get<StoredRecipe[]>(`recipes/${ref}`)) ?? [];
   return {
     getPurchase,
@@ -81,7 +85,21 @@ export function folderStore(dir: string): Store {
       const found = await getPurchase(ref);
       if (!found || found.keys >= max) return false;
       await set(`key/${hash}`, { ref });
+      await set(`keys/${ref}`, [...(await keysOf(ref)), hash]);
       await set(`ent/${ref}`, { ...found, keys: found.keys + 1 });
+      return true;
+    },
+    async replaceKey(ref, hash, max, gap) {
+      const found = await getPurchase(ref);
+      const last = (await get<{ at: number }>(`recovered/${ref}`))?.at ?? 0;
+      if (!found || last + gap > Date.now()) return false;
+      const all = [...(await keysOf(ref)), hash];
+      const kept = all.slice(-max);
+      for (const old of all.slice(0, -max)) await rm(path(`key/${old}`), { force: true });
+      await set(`key/${hash}`, { ref });
+      await set(`keys/${ref}`, kept);
+      await set(`ent/${ref}`, { ...found, keys: kept.length });
+      await set(`recovered/${ref}`, { at: Date.now() });
       return true;
     },
     async findByKey(hash) {

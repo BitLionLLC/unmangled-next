@@ -59,6 +59,31 @@ export const addKey = mutation({
   },
 });
 
+/**
+ * Adds a key for someone who lost theirs. When the purchase already has `max`, the oldest stops
+ * working. Returns false if this was done less than `gap` milliseconds ago, so that nobody can
+ * fill a buyer's mailbox.
+ */
+export const replaceKey = mutation({
+  args: { ...caller, ref: v.string(), hash: v.string(), max: v.number(), gap: v.number() },
+  returns: v.boolean(),
+  handler: async (ctx, { secret, live, ref, hash, max, gap }) => {
+    authorize(secret);
+    const found = await find(ctx, live, ref);
+    const now = Date.now();
+    if (!found || (found.recoveredAt ?? 0) + gap > now) return false;
+    const old = await ctx.db
+      .query("licenseKeys")
+      .withIndex("by_ref", (q) => q.eq("live", live).eq("ref", ref))
+      .take(100);
+    const extra = old.slice(0, Math.max(0, old.length - max + 1));
+    for (const { _id } of extra) await ctx.db.delete("licenseKeys", _id);
+    await ctx.db.insert("licenseKeys", { live, hash, ref });
+    await ctx.db.patch("purchases", found._id, { keys: old.length - extra.length + 1, recoveredAt: now });
+    return true;
+  },
+});
+
 export const findByKey = query({
   args: { ...caller, hash: v.string() },
   returns: v.union(stored, v.null()),

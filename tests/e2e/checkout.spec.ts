@@ -117,6 +117,37 @@ test("Pro: subscribe, then manage the subscription", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Test portal" })).toBeVisible();
 });
 
+test("Pro: the pricing page doesn’t sell a second one", async ({ page }) => {
+  await page.goto("/pricing");
+  await page.getByRole("button", { name: "Subscribe for $15 per month" }).click();
+  await page.getByRole("button", { name: "Pay" }).click();
+  await expect(page.getByRole("heading", { name: "Pro is active" })).toBeVisible();
+  await page.goto("/pricing");
+  await expect(page.getByText("You have Pro.")).toBeVisible();
+  await expect(page.getByText("Included in your Pro")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Subscribe|Buy a pass/ })).toHaveCount(0);
+});
+
+test("without a license, the pricing page offers a new key and a way to cancel", async ({ page }) => {
+  await page.route("**/api/license/recover", (route) => route.fulfill({ json: { sent: true } }));
+  await page.goto("/pricing");
+  await page.getByLabel("Email address").fill("pat@example.test");
+  await page.getByRole("button", { name: "Email me" }).click();
+  await expect(page.getByText("an email is on its way")).toBeVisible();
+  // An old or invented link says so, and leaves nothing in the address bar.
+  await page.goto("/pricing#manage=manage.e30.x");
+  await expect(page.getByRole("alert").filter({ hasText: "This link has expired" })).toBeVisible();
+  expect(page.url()).not.toContain("manage");
+});
+
+test("too many requests get a clear message", async ({ page }) => {
+  await page.route("**/api/license/activate", (route) => route.fulfill({ status: 429, body: "" }));
+  await page.goto("/pricing");
+  await page.getByLabel("License key").fill("ANY");
+  await page.getByRole("button", { name: "Use this key" }).click();
+  await expect(page.getByText("too many tries in a short time")).toBeVisible();
+});
+
 test("an unpaid or invented checkout link unlocks nothing", async ({ page }) => {
   await page.goto("/checkout/done?session_id=cs_test_00000000000000000");
   await expect(page.getByRole("heading", { name: "We couldn’t confirm the payment" })).toBeVisible();

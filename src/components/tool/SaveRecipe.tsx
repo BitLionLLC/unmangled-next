@@ -59,7 +59,7 @@ export function SaveRecipe({ steps }: { steps: Step[] }) {
             </label>
             <button type="submit" className="btn btn-plain" disabled={busy}>{busy ? "Saving…" : "Save recipe"}</button>
           </div>
-          <p className="mt-2 max-w-[60ch] text-quiet">The name, settings, and column names are stored on our server with your license, so you can use the recipe on your other devices. Your rows and file names aren’t sent.</p>
+          <p className="mt-2 max-w-[60ch] text-quiet">The name, settings, and names of columns and sheets, and any text you typed to fill columns, are stored on our server with your license, so you can use the recipe on your other devices. Your rows and file names aren’t sent.</p>
           {error && <p id="recipe-error" role="alert" className="mt-2 text-was">{error}</p>}
         </form>
       )}

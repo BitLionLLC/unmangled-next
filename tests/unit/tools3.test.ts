@@ -9,7 +9,7 @@ import { jsontable, type JsonTableOptions } from "@/lib/tools/jsontable";
 import { sheetNames } from "@/lib/tools/tables";
 import type { Tool } from "@/lib/tools/types";
 import { xml, type XmlOptions, type XmlReport } from "@/lib/tools/xml";
-import { blobOf, fixtures, invoice, largeJson, largeXml, order, tinyPdf, x12 } from "../fixtures";
+import { blobOf, fixtures, invoice, largeJson, largeXml, order, receipt, reply, shipment, tinyPdf, x12 } from "../fixtures";
 
 async function tryTool<S, R, O, P>(tool: Tool<S, R, O, P>, source: string | Uint8Array, choose: (report: R) => O, maxRows = Infinity) {
   const blob = blobOf(source);
@@ -382,6 +382,83 @@ describe("14. EDI 850", () => {
     const { report, run } = await tryTool(purchase, x12("850", [big]), () => ({ ...ediOptions, format: "csv" as const }), 1000);
     expect(report.lines).toBe(100_000);
     expect((await run()).summary).toMatchObject({ written: 1000, skipped: 99_000 });
+  });
+});
+
+describe("EDI 855", () => {
+  const read = (body: string[]) => tryTool(edi("855"), x12("855", [body]), () => ediOptions);
+  it("says what the seller accepted, line by line", async () => {
+    const { report, preview, run } = await read(reply);
+    expect(report).toMatchObject({ verdict: "The seller didn’t accept this order exactly as it was.", unknownCodes: 0, unknownSegments: [], mismatched: [] });
+    expect(preview.document.facts.map((f) => [f.label, f.value])).toEqual([["Purpose", "Original"], ["Answer", "Accepted with changes"], ["Order number", "PO-48213"], ["Order date", "2026-03-02"], ["Reply date", "2026-03-03"]]);
+    expect(preview.document.lines.map((l) => l.extra)).toEqual([
+      { Answer: "Accepted in another quantity, 20 each, Promised for delivery 2026-03-09; Out of stock, ships later, 4 each, Promised for delivery 2026-03-20", Confirmed: "20" },
+      { Answer: "Accepted, 6 case", Confirmed: "6" }, { Answer: "Rejected, 12 each", Confirmed: "0" },
+    ]);
+    expect(report.notes.map((n) => n.text).join(" ")).toContain("2 lines are confirmed for less");
+    const book = await sheets((await run()).files[0].blob);
+    expect(book.Lines[0]).toEqual(["Order number", "Line", "Quantity", "Unit", "Unit price", "Line amount", "Answer", "Confirmed", "Description", "UPC", "Other details"]);
+    expect(book.Lines[1][7]).toBe(20);
+    expect(book.Replies[1][0]).toBe("PO-48213");
+  });
+  it("tells acceptance and rejection apart, and doesn't guess", async () => {
+    const verdict = async (code: string, ...lines: string[]) => (await read([`BAK*00*${code}*1*20260302`, ...lines])).report.verdict;
+    const line = "PO1*1*5*EA*1";
+    expect(await verdict("AK")).toBe("The seller accepted this order.");
+    expect(await verdict("RJ")).toBe("The seller rejected this order.");
+    expect(await verdict("AD", line, "ACK*IA*5*EA")).toBe("The seller accepted this order.");
+    expect(await verdict("AD", line, "ACK*IA*4*EA")).toContain("exactly as it was");
+    expect(await verdict("AE", line, "ACK*IR*5*EA")).toBe("The seller rejected every line of this order.");
+    expect(await verdict("QQ", line)).toBeNull();
+    expect(await verdict("AD", line, "ACK*QQ*5*EA")).toContain("exactly as it was");
+  });
+});
+
+describe("EDI 856", () => {
+  const read = (body: string[]) => tryTool(edi("856"), x12("856", [body]), () => ediOptions);
+  it("puts each item in its carton, pallet, and order", async () => {
+    const { report, preview, run } = await read(shipment);
+    expect(report).toMatchObject({ verdict: "This shipment has 3 item lines in 2 cartons.", notes: [], mismatched: [], unknownSegments: [] });
+    expect(preview.document.number).toBe("SH-1");
+    expect(preview.document.lines).toMatchObject([
+      { line: "1", quantity: "10", unit: "each", description: "Desk lamp", extra: { "Order number": "PO-1", Pallet: "PALLET1", Carton: "CARTON1" }, more: "Quantity ordered: 12, Ordered unit: each" },
+      { quantity: "2", extra: { "Order number": "PO-1", Pallet: "PALLET1", Carton: "CARTON2" }, more: expect.stringContaining("Carton: Packages") },
+      { line: "7", quantity: "3", unit: "case", extra: { "Order number": "PO-2" } },
+    ]);
+    expect(preview.document.parties.map((p) => p.role)).toEqual(["Ship to", "Buyer for order PO-1"]);
+    expect(preview.document.checks.map((c) => [c.label, c.agrees])).toEqual([["Number of levels", true], ["Sum of quantities", true], ["Number of cartons", true]]);
+    expect((await sheets((await run()).files[0].blob)).Lines[0]).toEqual(["Shipment number", "Order number", "Pallet", "Carton", "Line", "Quantity", "Unit", "Description", "UPC", "SKU", "Other details"]);
+  });
+  it("finds cartons inside items too", async () => {
+    const { preview } = await read(["BSN*00*1*20260309*1200*0002", "HL*1**S", "HL*2*1*O", "PRF*PO-1", "HL*3*2*I", "LIN**UP*1", "SN1**20*EA", "HL*4*3*P", "MAN*GM*A", "HL*5*3*P", "MAN*GM*B"]);
+    expect(preview.document.lines).toMatchObject([{ quantity: "20", extra: { "Order number": "PO-1", Carton: "A, B" } }]);
+  });
+  it("points out repeated cartons, missing levels, and wrong counts, and survives a loop", async () => {
+    const { report } = await read(["BSN*00*1*20260309*1200", "HL*1**S", "HL*2*9*P", "MAN*GM*A", "HL*3*1*P", "MAN*GM*A", "HL*4*1*P", "HL*5*5*I", "SN1**1*EA", "CTT*77"]);
+    expect(report.notes.map((n) => n.tone)).toEqual(["problem", "problem", "care"]);
+    expect(report.mismatched).toEqual([0]);
+  });
+});
+
+describe("EDI 997", () => {
+  const read = (...bodies: string[][]) => tryTool(edi("997"), x12("997", bodies), () => ediOptions);
+  it("says what was rejected and why", async () => {
+    const { report, preview, run } = await read(receipt);
+    expect(report).toMatchObject({ verdict: "1 of 2 documents was rejected.", unknownSegments: [], unknownCodes: 0, mismatched: [] });
+    expect(preview.document.number).toBe("1042");
+    expect(preview.document.lines.map((l) => l.extra)).toEqual([
+      { "Document type": "810, invoice", "Control number": "0001", Answer: "Accepted", "What’s wrong": "" },
+      { "Document type": "810, invoice", "Control number": "0002", Answer: "Rejected", "What’s wrong": "IT1, segment 9 of the document: value 3 isn’t one of the allowed codes (“EACH”); TDS, segment 14 of the document: is required, but missing" },
+    ]);
+    expect((await sheets((await run()).files[0].blob)).Lines[0]).toEqual(["Group number", "Document type", "Control number", "Answer", "What’s wrong"]);
+  });
+  it("sums up groups, with or without a list of documents", async () => {
+    const verdict = async (...bodies: string[][]) => (await read(...bodies)).report.verdict;
+    expect(await verdict(["AK1*PO*1", "AK9*A*5*5*5"])).toBe("All 5 documents were accepted.");
+    expect(await verdict(["AK1*PO*1", "AK9*R*5*5*0*2"])).toBe("All 5 documents were rejected.");
+    expect(await verdict(["AK1*PO*1", "AK2*850*1", "AK5*E*5", "AK9*E*1*1*1"])).toBe("The document was accepted, but it has errors.");
+    expect(await verdict(["AK1*PO*1", "AK9*A*2*2*2"], ["AK1*IN*2", "AK2*810*1", "AK5*R*4", "AK9*P*3*3*2"])).toBe("1 of 5 documents was rejected.");
+    expect(await verdict(["AK1*PO*1", "AK2*850*1"])).toBeNull();
   });
 });
 

@@ -3,7 +3,7 @@
 Fix broken data files in the browser, without uploading them. "Unmangled" is a placeholder name; change it in
 [`src/config/site.ts`](src/config/site.ts).
 
-**Status:** all seven build steps are done: 15 tools, payments and licenses, batch files, and saved recipes. Payments
+**Status:** all seven build steps are done: 23 tools, payments and licenses, batch files, and saved recipes. Payments
 have only run in Stripe's test mode, and the site hasn't been deployed yet.
 
 ## Setup
@@ -46,7 +46,7 @@ The browser tests make their own build with test settings. If you deploy from yo
 
 The only code that sends anything to the server is `src/lib/api.ts`. It accepts a plan, a page address, a checkout
 session, a license key, a token, a recipe, or what someone types into the contact form. A recipe is the one thing that says anything about a file: when a Pro
-subscriber chooses to save one, its settings and column names are sent. Rows and file names never are. If that changes,
+subscriber chooses to save one, its settings, the names of columns and sheets, and any text typed to fill template columns are sent. Rows and file names never are. If that changes,
 change the privacy page too.
 
 ## How it ships
@@ -54,7 +54,7 @@ change the privacy page too.
 The production build is a folder of static files (`out/`) that Netlify's CDN serves directly, plus one small function for
 payments and saved recipes. Netlify's Next.js runtime is switched off on purpose: it can re-render a page on demand, and a re-rendered page
 wouldn't have its strict script policy. API files are named `route.api.ts` so that the static build leaves them out. After
-adding one, list it in `netlify/functions/api.mts`. Never answer with 403 or 404 from an endpoint: Netlify's proxy can replace
+adding one, list it in one of the files in `netlify/functions/`. Never answer with 403 or 404 from an endpoint: Netlify's proxy can replace
 those with its own page.
 
 ## Stripe
@@ -109,7 +109,7 @@ Google's script loads only when a visitor starts the form or asks for the addres
 ## Convex
 
 Convex stores two things. Licenses: what was bought, when it ends, the Stripe IDs, and a hash of each license key. And
-saved recipes: a name, settings, and column names, under the ID of the Pro subscription. Files, rows, file names, email
+saved recipes: a name, settings, and names of columns and sheets, under the ID of the Pro subscription. Files, rows, file names, email
 addresses, and card details never go there. The tables are in `convex/schema.ts`.
 
 1. Run `npx convex dev --once`. It adds the deployment's address to `.env.local`.
@@ -151,6 +151,7 @@ deployment their `CONVEX_URL` names, so give them the development one.
 ```
 src/lib/csv/      reading, encodings, separators, writing (no UI)
 src/lib/json/     reads and repairs JSON
+src/lib/bank/     reads OFX, QFX, and QBO files
 src/lib/edi/      splits X12 files, and the plain-English labels
 src/lib/recipes/  steps that fit other files, the engine that runs them, and saved recipes
 src/lib/tools/    one module per tool: analyze, preview, run (no UI)
@@ -158,7 +159,7 @@ src/lib/worker/   the worker and its client
 src/server/       Stripe, licenses, recipes, storage, reCAPTCHA, and emails
 convex/           license and recipe tables, and the functions that read and write them
 src/app/api/      small endpoints that use src/server
-netlify/functions/api.mts   serves those endpoints in production
+netlify/functions/          serve those endpoints in production
 src/components/tool/   shared interface, plus one small file per tool
 src/app/<slug>/   one page per problem
 tests/fixtures.ts test files, built in code so line endings and encodings stay exact
@@ -186,7 +187,7 @@ when the advice changes. `tests/e2e/pages.spec.ts` checks lengths, pictures, lin
 7. Add fixtures and tests: normal, broken, empty, and large. Add the page to the lists in `tests/e2e/pages.spec.ts` and `privacy.spec.ts`.
 
 A tool that needs several files sets `several` in its interface and reads them from the last argument of `analyze` and
-`run`. Its report lists the facts of each file in `each`. See `merge.ts` and `compare.ts`.
+`run`. Its report lists the facts of each file in `each`. See `merge.ts`, `compare.ts`, and `lookup.ts`.
 
 A tool that reads something other than a CSV sets `reads` in its interface, and reports `DocumentFacts`. Tools that make
 tables should write them with `tables.ts`, which handles Excel's limits, number formats, and formula-like cells. A tool
@@ -204,11 +205,30 @@ Each tool has a rule in `steps.ts` with three parts:
 - `describe` says what the step does in plain English.
 
 A pass or Pro unlocks batches. They are free in the two tools that are always free. Recipes need Pro. They are
-stored in Convex with the subscription, and hold settings and column names, never rows or file names. Each browser keeps a
+stored in Convex with the subscription, and hold settings, names of columns and sheets, and text typed to fill template columns, never rows or file names. Each browser keeps a
 copy in localStorage under `recipes`, which is what the page shows and runs, so recipes work offline.
 `src/lib/recipe-sync.ts` keeps the two together each time the recipes page opens. A recipe that couldn't be sent stays in the
 browser and is sent then. If you change the shape of a step, raise `VERSION` in `store.ts` and convert the old ones, both
 from localStorage and from the server, or saved recipes will disappear from view.
+
+## Excel workbooks
+
+`src/lib/xlsx/` unzips a workbook and turns one sheet into a CSV, which the CSV tools then read like any other. That happens
+in `src/lib/worker/handle.ts`, so the tools don't know about workbooks. The zeros tool refuses them: it repairs what Excel
+does to a CSV, and a workbook no longer has what Excel dropped.
+
+## Rate limits
+
+Netlify counts requests for each function, and its free plan allows two limits per site. That's why the API is split into
+three files in `netlify/functions/`: `guarded.mts` for anything that reaches Stripe, sends email, or tries a key (30 requests a
+minute), `api.mts` for license checks and recipes (200 a minute), and `webhook.mts` for Stripe, without a limit. A test checks
+that each endpoint is in exactly one of them.
+
+## Lost licenses and canceling
+
+`src/server/recover.ts` asks Stripe for purchases made with an email address, then emails a new key to that address. For Pro
+it adds a link, valid for 24 hours, that opens Stripe's page for canceling. The site answers the same whether or not it found
+anything, and a purchase gets at most one email every 10 minutes. The newest five keys of a purchase work.
 
 ## EDI labels
 
@@ -246,16 +266,22 @@ reports line numbers. PapaParse is still used in the tests: the two must agree o
 ## Known limits
 
 - Batches and recipes take up to 100 files at once, and hold all the results in memory until the page is closed or something changes.
-- Merging and comparing can't be part of a recipe. Rows picked by hand as duplicates apply to the open file only.
+- Merging, comparing, and matching two files can't be part of a recipe. Rows picked by hand as duplicates apply to the open file only.
 - Recipes belong to one subscription. After subscribing again, they move to the new one only from a browser that still has a copy.
 - Stored recipes are kept after a subscription ends, until the subscriber deletes them. Nothing removes them on a schedule.
 - Merging takes up to 50 files. Comparing holds a fingerprint of every cell in memory and stops at 80 million cells.
+- Matching two files holds the second file in memory and refuses one over 300 MB (`limits.lookupBytes`). The main file is read in pieces.
+- Hiding personal data recognizes columns by their headings and by the shape of their values. It can't find names inside text. Rows that don't line up with the header are left out, because a shifted value could show.
+- Bank files are OFX 1 and 2 only. Investment and pending transactions are counted and left out. The reader was tested with made-up files, not real downloads.
+- Matching a template suggests columns by their names only, with a short list of English synonyms in `template.ts`.
 - Older encodings are guessed from the text, and the visitor is asked to check. Garbled text is repaired only for UTF-8 read as Windows-1252.
 - Month names are read in English only.
 - The Shopify checker has no rules for metafields, Google Shopping columns, or columns from other apps.
 - Files over 500 MB, or too big for the browser's storage, aren't saved during checkout. Those buyers pay in a new tab.
-- There is no rate limit on the checkout endpoint.
-- Lost license keys can't be recovered, because only a hash is stored. The receipt page can make up to 5 keys per purchase.
+- Rate limits count requests per visitor address, and Netlify can take 10 seconds to start blocking. They don't work with `npm start`.
+- A lost key can't be shown again, because only a hash is stored. The Pricing page emails a new one to the address used at checkout. That needs the `SMTP_` settings.
+- Someone who subscribes in a browser without their license, or with another email address, isn't recognized as a subscriber and can still subscribe twice.
+- Excel workbooks (`.xlsx`, `.xlsm`) are read one sheet at a time, up to 200 MB. Cells become plain values: dates as year-month-day, percentages as fractions, and formulas as their last result. Results are saved as CSV. `.xls`, `.xlsb`, `.ods`, and workbooks with a password aren't read.
 - The first row is always treated as the header.
 - JSON and EDI files stop at 100 MB, and Base64 text at 200 MB, because they are held in memory. XML is read in pieces.
 - JSON repair makes a best guess when a mistake has several possible fixes. Those changes are marked for checking.

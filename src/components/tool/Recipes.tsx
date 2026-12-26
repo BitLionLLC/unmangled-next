@@ -7,7 +7,7 @@ import { formatCount, plural } from "@/lib/format";
 import { useLicense } from "@/lib/license";
 import { deleteRecipes, STILL_STORED, syncRecipes } from "@/lib/recipe-sync";
 import { type Recipe, useRecipes } from "@/lib/recipes/store";
-import { type Kind, reads } from "@/lib/recipes/steps";
+import { type Kind, opensWorkbooks, reads } from "@/lib/recipes/steps";
 import { warmWorker } from "@/lib/worker/client";
 import { headlineFor, uiFor } from "./all";
 import { acceptFor } from "./DropZone";
@@ -15,7 +15,7 @@ import { RunBusy, RunResults } from "./RunResults";
 import { StepList } from "./SaveRecipe";
 import { useRun } from "./useRun";
 
-const kindName: Record<Kind, string> = { csv: "CSV", json: "JSON", xml: "XML", edi: "EDI", text: "Base64" };
+const kindName: Record<Kind, string> = { csv: "CSV", json: "JSON", xml: "XML", edi: "EDI", text: "Base64", bank: "bank" };
 
 /** The recipes stored with the license, each with a place to run it. */
 export function Recipes() {
@@ -169,7 +169,7 @@ function RunRecipe({ recipe, onClose }: { recipe: Recipe; onClose(): void }) {
             ref={input}
             type="file"
             multiple
-            accept={acceptFor(uiFor(first)?.reads)}
+            accept={acceptFor(uiFor(first)?.reads, opensWorkbooks(first))}
             className="sr-only"
             tabIndex={-1}
             aria-label={`Choose files for ${recipe.name}`}

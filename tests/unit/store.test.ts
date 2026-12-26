@@ -45,6 +45,21 @@ describe.each(stores)("%s store", (_, make) => {
     expect(await store.findByKey("hash-2")).toBeNull();
   });
 
+  it("replaces a lost key by dropping the oldest, but not twice in a row", async () => {
+    const store = await make();
+    expect(await store.replaceKey("missing", "hash-0", 2, 0)).toBe(false);
+    await store.savePurchase(pass);
+    for (const hash of ["hash-1", "hash-2"]) await store.addKey(pass.ref, hash, 2);
+    expect(await store.replaceKey(pass.ref, "hash-3", 2, 60_000)).toBe(true);
+    expect(await store.replaceKey(pass.ref, "hash-4", 2, 60_000)).toBe(false);
+    expect(await store.findByKey("hash-1")).toBeNull();
+    for (const hash of ["hash-2", "hash-3"]) expect(await store.findByKey(hash)).toEqual({ ...pass, keys: 2 });
+    expect(await store.findByKey("hash-4")).toBeNull();
+    // Still remembered after the purchase is updated.
+    expect(await store.savePurchase(pass)).toEqual({ ...pass, keys: 2 });
+    expect(await store.replaceKey(pass.ref, "hash-5", 2, 60_000)).toBe(false);
+  });
+
   it("remembers handled webhooks", async () => {
     const store = await make();
     expect(await store.hasEvent("evt_1")).toBe(false);
@@ -81,7 +96,7 @@ describe("Convex access", () => {
     for (const wrong of ["", "x", `${SECRET}x`, SECRET.replace("o", "0")]) {
       const store = convexStore(t, wrong, false);
       const calls = [
-        store.getPurchase(pass.ref), store.savePurchase(pass), store.addKey(pass.ref, "h", 5),
+        store.getPurchase(pass.ref), store.savePurchase(pass), store.addKey(pass.ref, "h", 5), store.replaceKey(pass.ref, "h", 5, 0),
         store.findByKey("h"), store.hasEvent("evt_1"), store.addEvent("evt_1"),
         store.listRecipes("s"), store.saveRecipe("s", { id: "i", name: "n", body: "{}" }, 5), store.deleteRecipes("s", ["i"]),
       ];

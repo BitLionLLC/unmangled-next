@@ -10,6 +10,10 @@ export interface Several {
   most: number;
   /** What each file is, when their order matters. */
   roles?: [string, string];
+  /** The files are two versions of one list, so the older one goes first. */
+  byAge?: boolean;
+  /** The button that trades the two places. */
+  swap?: string;
 }
 
 /** For tools that read something other than a CSV. */
@@ -30,9 +34,10 @@ export interface Input {
 }
 
 const ACCEPT = ".csv,.tsv,.txt,.tab,text/csv,text/plain,text/tab-separated-values";
+const WORKBOOKS = ".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
 /** The file types to offer when choosing a file. */
-export const acceptFor = (reads?: Input) => reads?.accept ?? ACCEPT;
+export const acceptFor = (reads?: Input, workbooks = false) => reads?.accept ?? (workbooks ? `${ACCEPT},${WORKBOOKS}` : ACCEPT);
 
 export const MORE_LABEL = "Choose more files for the same settings";
 
@@ -41,10 +46,10 @@ function accept(files: File[], have: number, several: Several | undefined, onFil
   if (!files.length) return;
   const most = several?.most ?? limits.batchFiles;
   if (have + files.length > most) return onError(`This tool takes up to ${most} files at once.`);
-  onFiles(several?.roles ? files.sort((a, b) => a.lastModified - b.lastModified) : files);
+  onFiles(several?.byAge ? files.sort((a, b) => a.lastModified - b.lastModified) : files);
 }
 
-export function AddFile({ several, have, reads, children, onFiles, onError }: { several?: Several; have: number; reads?: Input; children: string; onFiles(files: File[]): void; onError(message: string): void }) {
+export function AddFile({ several, have, reads, workbooks, children, onFiles, onError }: { several?: Several; have: number; reads?: Input; workbooks: boolean; children: string; onFiles(files: File[]): void; onError(message: string): void }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -52,7 +57,7 @@ export function AddFile({ several, have, reads, children, onFiles, onError }: { 
         ref={input}
         type="file"
         multiple
-        accept={acceptFor(reads)}
+        accept={acceptFor(reads, workbooks)}
         className="sr-only"
         tabIndex={-1}
         aria-label={several ? "Choose more CSV files" : MORE_LABEL}
@@ -79,6 +84,7 @@ export function DropZone({
   newest,
   onPending,
   reads,
+  workbooks,
   free,
 }: {
   onFiles(files: File[]): void;
@@ -92,6 +98,8 @@ export function DropZone({
   newest: boolean;
   onPending(files: File[]): void;
   reads?: Input;
+  /** The tool also opens Excel workbooks. */
+  workbooks?: boolean;
   /** The tool never needs a pass. */
   free?: boolean;
 }) {
@@ -169,13 +177,13 @@ export function DropZone({
         className={`drop flex min-h-64 flex-col items-center justify-center gap-4 rounded-md border-2 border-dashed px-4 py-8 text-center ${over ? "border-action bg-now-bg" : "border-edge bg-page"}`}
       >
         <p className="text-2xl font-bold">{over ? "Let go to check" : prompt}</p>
-        {reads?.hint && <p className="max-w-[48ch] text-quiet">{reads.hint}</p>}
+        {(reads?.hint ?? workbooks) && <p className="max-w-[48ch] text-quiet">{reads?.hint ?? "Excel workbooks (.xlsx) work too."}</p>}
         <input
           ref={input}
           id={id}
           type="file"
           multiple
-          accept={acceptFor(reads)}
+          accept={acceptFor(reads, workbooks)}
           className="sr-only"
           tabIndex={-1}
           aria-label={several ? "Choose CSV files" : reads ? `Choose ${reads.article ?? "a"} ${reads.name} file` : "Choose a CSV file"}

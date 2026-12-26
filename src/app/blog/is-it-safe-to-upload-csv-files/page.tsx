@@ -68,7 +68,7 @@ export default function Page() {
       <h2>How {site.name} works</h2>
       <p>
         The page reads your file on your device. The part that does the work isn’t allowed to use the network, and your browser enforces that. There are no ads or
-        tracking scripts. The one exception is something you choose: if a Pro subscriber saves a recipe, its settings and the column names they
+        tracking scripts. The one exception is something you choose: if a Pro subscriber saves a recipe, its settings and the names of columns and sheets they
         use are stored with their license. The rows never are. The <Link href="/privacy">privacy page</Link> has the details and the steps to
         check them.
       </p>

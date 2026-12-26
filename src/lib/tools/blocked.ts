@@ -23,10 +23,18 @@ const checks = {
         : null,
   shopify: (r: ShopifyReport) => (r.missingTitle ? "Add a Title column first. Without one there’s nothing Shopify can import." : null),
   json: (r: JsonReport) => (r.stuck ? "There’s nothing to download until that line is fixed by hand." : null),
+  lookup: byPreview,
+  numbers: byPreview,
+  template: byPreview,
+  mask: byPreview,
+  bank: byPreview,
   jsontable: byPreview,
   xml: byPreview,
   base64: byPreview,
   edi850: byPreview,
+  edi855: byPreview,
+  edi856: byPreview,
+  edi997: byPreview,
   edi810: byPreview,
 };
 

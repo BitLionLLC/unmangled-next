@@ -67,7 +67,7 @@ export function matchColumns(headers: string[][]): Pick<MergeReport, "columns" |
   return { columns, similar };
 }
 
-const hasExtra = (cells: string[], width: number) => cells.length > width && cells.slice(width).some((c) => c.trim());
+export const hasExtra = (cells: string[], width: number) => cells.length > width && cells.slice(width).some((c) => c.trim());
 
 const place = (columns: MergeColumn[], file: number, cells: string[]) =>
   columns.map(({ from }) => (from[file] === null ? "" : (cells[from[file]] ?? "")));

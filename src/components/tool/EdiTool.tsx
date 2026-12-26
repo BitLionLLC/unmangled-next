@@ -2,7 +2,8 @@
 
 import type { Reading } from "@/lib/edi/labels";
 import { formatCount, plural } from "@/lib/format";
-import type { EdiOptions, EdiPreview, EdiReport, EdiType } from "@/lib/tools/edi";
+import { type EdiType, ediTypes, lineColumns } from "@/lib/edi/types";
+import type { EdiOptions, EdiPreview, EdiReport } from "@/lib/tools/edi";
 import { Check, FormatChoice, TableFrame } from "./parts";
 import { type SettingsProps, ToolShell, type ToolUi } from "./ToolShell";
 
@@ -31,6 +32,48 @@ const samples: Record<EdiType, () => File> = {
         ]),
       ],
       "sample-order.edi",
+    ),
+  "855": () =>
+    new File(
+      [
+        envelope("PR", [
+          [
+            "855", "BAK*00*AC*PO-48213*20260302*****20260303", "REF*VN*SO-9914", "N1*SE*Northlight Supply", "N1*ST*Harbor Goods Reno*92*0044",
+            "PO1*1*24*EA*9.95**UP*036000291452*VN*NL-412", "PID*F****Desk lamp, brass", "ACK*IQ*20*EA*069*20260309", "ACK*IB*4*EA*069*20260320",
+            "PO1*2*6*CA*54**UP*036000291469*VN*NL-087", "PID*F****Oak shelf, case of 2", "ACK*IA*6*CA*069*20260309",
+            "PO1*3*12*EA*7.5**UP*036000291476*VN*NL-133", "PID*F****Brass hook", "ACK*IR*12*EA", "CTT*3*42",
+          ],
+        ]),
+      ],
+      "sample-reply.edi",
+    ),
+  "856": () =>
+    new File(
+      [
+        envelope("SH", [
+          [
+            "856", "BSN*00*SH-20714*20260309*1540*0001", "HL*1**S*1", "TD1*CTN25*3****G*61*LB", "TD5**2*UPSN*U*Ground", "REF*BM*BL-55019", "DTM*011*20260309", "DTM*017*20260312",
+            "N1*SF*Northlight Supply*91*PDX1", "N1*ST*Harbor Goods Reno*92*0044", "N3*1200 Example Way", "N4*Reno*NV*89501*US",
+            "HL*2*1*O*1", "PRF*PO-48213***20260302",
+            "HL*3*2*P*1", "MAN*GM*00100360002914520017", "HL*4*3*I*0", "LIN*1*UP*036000291452*VN*NL-412", "SN1*1*10*EA", "PID*F****Desk lamp, brass",
+            "HL*5*2*P*1", "MAN*GM*00100360002914520024", "HL*6*5*I*0", "LIN*1*UP*036000291452*VN*NL-412", "SN1*1*10*EA", "PID*F****Desk lamp, brass",
+            "HL*7*2*P*1", "MAN*GM*00100360002914520031", "HL*8*7*I*0", "LIN*2*UP*036000291469*VN*NL-087", "SN1*2*6*CA", "PID*F****Oak shelf, case of 2",
+            "CTT*8*26",
+          ],
+        ]),
+      ],
+      "sample-ship-notice.edi",
+    ),
+  "997": () =>
+    new File(
+      [
+        envelope("FA", [
+          [
+            "997", "AK1*IN*1042*004010", "AK2*810*0001", "AK5*A", "AK2*810*0002", "AK3*IT1*9**8", "AK4*3*355*7*EACH", "AK3*TDS*14**3", "AK5*R*5", "AK2*810*0003", "AK5*A", "AK9*P*3*3*2",
+          ],
+        ]),
+      ],
+      "sample-997.edi",
     ),
   "810": () =>
     new File(
@@ -63,18 +106,22 @@ function Settings({ report, options, setOptions }: SettingsProps<EdiReport, EdiO
   );
 }
 
+const cellStyle: Record<string, string> = {
+  Description: "min-w-40 font-sans", "Other details": "min-w-48 font-sans break-words", Answer: "min-w-48 font-sans", "What’s wrong": "min-w-64 font-sans break-words",
+};
+
 function View({ type, report, options, preview, setOptions }: { type: EdiType; report: EdiReport; options: EdiOptions; preview: EdiPreview; setOptions(options: EdiOptions): void }) {
   const { document } = preview;
-  const what = type === "850" ? "Order" : "Invoice";
-  const ids = [...new Set(document.lines.flatMap((l) => l.ids.map((id) => id.label)))];
+  const { what, one, line: noun, priced } = ediTypes[type];
+  const columns = lineColumns(type, document.lines);
   return (
     <div className="space-y-6">
       {report.documents.length > 1 && (
         <label className="block">
-          <span className="mb-1 block font-semibold">Show {what.toLowerCase()}</span>
+          <span className="mb-1 block font-semibold">Show {type === "850" || type === "855" ? "order" : type === "856" ? "shipment" : type === "997" ? "acknowledgment" : "invoice"}</span>
           <select className="field max-w-full" value={options.document} onChange={(e) => setOptions({ ...options, document: Number(e.target.value) })}>
             {report.documents.map(({ number, lines }, i) => (
-              <option key={i} value={i}>{number} ({plural(lines, "line")}{report.mismatched.includes(i) && ", totals don’t agree"})</option>
+              <option key={i} value={i}>{number} ({plural(lines, type === "997" ? "document" : "line")}{report.mismatched.includes(i) && ", totals don’t agree"})</option>
             ))}
           </select>
         </label>
@@ -129,31 +176,26 @@ function View({ type, report, options, preview, setOptions }: { type: EdiType; r
         </div>
       )}
       <div>
-        <h3 className="mb-2 text-lg">Lines <span className="font-normal text-quiet">({formatCount(preview.totalLines)})</span></h3>
+        <h3 className="mb-2 text-lg">{type === "997" ? "Documents" : "Lines"} <span className="font-normal text-quiet">({formatCount(preview.totalLines)})</span></h3>
         {document.lines.length > 0 ? (
           <TableFrame label="Line items">
             <table className="grid-table" data-testid="lines">
               <thead>
-                <tr>{["Line", "Quantity", "Unit", "Unit price", "Amount", "Description", ...ids, "Other details"].map((name, i) => <th key={i} scope="col">{name}</th>)}</tr>
+                <tr>{columns.map(({ label }, i) => <th key={i} scope="col">{label}</th>)}</tr>
               </thead>
               <tbody>
                 {document.lines.map((line, i) => (
                   <tr key={i}>
-                    <td>{line.line}</td>
-                    <td className="text-right">{line.quantity}</td>
-                    <td className="font-sans">{line.unit}</td>
-                    <td className="text-right">{line.price}</td>
-                    <td className="text-right">{money(line.amount)}</td>
-                    <td className="min-w-40 font-sans">{line.description}</td>
-                    {ids.map((label) => <td key={label}>{line.ids.filter((id) => id.label === label).map((id) => id.value).join(", ")}</td>)}
-                    <td className="min-w-48 font-sans break-words">{line.more}</td>
+                    {columns.map(({ label, kind, of }) => (
+                      <td key={label} className={cellStyle[label] ?? (kind === "number" || kind === "money" ? "text-right" : kind === "text" ? "font-sans" : "")}>{kind === "money" ? money(of(line)) : of(line)}</td>
+                    ))}
                   </tr>
                 ))}
               </tbody>
             </table>
           </TableFrame>
-        ) : <p>This {what.toLowerCase()} has no line items.</p>}
-        <p className="mt-2 text-quiet">{preview.totalLines > 50 && "Shows the first 50 lines. "}Amounts are worked out here, as quantity times unit price.</p>
+        ) : <p>{type === "997" ? "This acknowledgment answers the group as a whole. It doesn’t list the documents in it." : `This ${one} has no ${noun}s.`}</p>}
+        <p className="mt-2 text-quiet">{preview.totalLines > 50 && "Shows the first 50. "}{priced && "Amounts are worked out here, as quantity times unit price."}</p>
       </div>
       {document.adjustments.length > 0 && (
         <div>
@@ -200,21 +242,26 @@ function View({ type, report, options, preview, setOptions }: { type: EdiType; r
   );
 }
 
+/** What the visitor may have a CSV of, to compare these lines with. */
+const others: Record<EdiType, string | null> = { "850": "invoice", "855": "purchase order", "856": "purchase order", "810": "purchase order", "997": null };
+
 const make = (type: EdiType): ToolUi<EdiReport, EdiOptions, EdiPreview> => {
-  const [one, other] = type === "850" ? ["purchase order", "invoice"] : ["invoice", "purchase order"];
+  const { one, line } = ediTypes[type];
+  const other = others[type];
   return {
     id: `edi${type}`,
     sample: samples[type],
-    reads: { name: "EDI", article: "an", accept: ".edi,.x12,.txt,.dat,.850,.810,text/plain", paste: "Paste the whole EDI file, starting with ISA", pastedAs: `pasted-${type}.edi` },
+    reads: { name: "EDI", article: "an", accept: ".edi,.x12,.txt,.dat,.850,.855,.856,.810,.997,text/plain", paste: "Paste the whole EDI file, starting with ISA", pastedAs: `pasted-${type}.edi` },
     initialOptions: (_, previous) => previous ?? { document: 0, everything: true, format: "xlsx", exact: false },
     headline: (r) =>
       type === "810" && r.mismatched.length
         ? r.documents.length === 1 ? "This invoice doesn’t add up." : `${formatCount(r.mismatched.length)} of ${plural(r.documents.length, "invoice")} ${r.mismatched.length === 1 ? "doesn’t" : "don’t"} add up.`
-        : `Found ${plural(r.documents.length, one)} with ${plural(r.lines, "line item")}.`,
+        : (r.verdict ?? `Found ${plural(r.documents.length, one)} with ${plural(r.lines, line)}.`),
     findings: (r) => [
       ...(r.mismatched.length
-        ? [{ tone: "problem" as const, text: `${r.documents.length === 1 ? "The totals don’t" : `The totals in ${r.mismatched.slice(0, 5).map((i) => r.documents[i].number).join(", ")}${r.mismatched.length > 5 ? " and others" : ""} don’t`} match the lines, charges, and taxes in the file. The preview shows both numbers.` }]
+        ? [{ tone: "problem" as const, text: `${r.documents.length === 1 ? "The totals don’t" : `The totals in ${r.mismatched.slice(0, 5).map((i) => r.documents[i].number).join(", ")}${r.mismatched.length > 5 ? " and others" : ""} don’t`} match ${ediTypes[type].priced ? "the lines, charges, and taxes" : "what’s"} in the file. The preview shows both numbers.` }]
         : []),
+      ...r.notes,
       ...r.problems.map((text) => ({ tone: "problem" as const, text })),
       ...(!r.problems.length ? [{ tone: "ok" as const, text: `The file is complete: every count and control number matches. It uses ${r.delimiters.join(", then ")}.` }] : []),
       ...(r.others.length ? [{ tone: "care" as const, text: `This file also holds documents that aren’t shown: ${r.others.map((o) => `${formatCount(o.count)} of type ${o.type}`).join(", ")}.` }] : []),
@@ -225,8 +272,8 @@ const make = (type: EdiType): ToolUi<EdiReport, EdiOptions, EdiPreview> => {
     Settings,
     Preview: (props) => <View type={type} {...props} />,
     outputRows: (_, p) => p.rows,
-    rowsNoun: "lines",
-    next: () => ({
+    rowsNoun: type === "997" ? "documents" : "lines",
+    next: () => other === null ? null : ({
       to: "compare",
       text: `Have a CSV of the ${other}? Compare it with these lines to find different quantities or prices.`,
       pass: "result",
@@ -237,6 +284,12 @@ const make = (type: EdiType): ToolUi<EdiReport, EdiOptions, EdiPreview> => {
 };
 
 export const edi850Ui = make("850");
+export const edi855Ui = make("855");
+export const edi856Ui = make("856");
 export const edi810Ui = make("810");
+export const edi997Ui = make("997");
 export const Edi850Tool = () => <ToolShell ui={edi850Ui} />;
+export const Edi855Tool = () => <ToolShell ui={edi855Ui} />;
+export const Edi856Tool = () => <ToolShell ui={edi856Ui} />;
 export const Edi810Tool = () => <ToolShell ui={edi810Ui} />;
+export const Edi997Tool = () => <ToolShell ui={edi997Ui} />;

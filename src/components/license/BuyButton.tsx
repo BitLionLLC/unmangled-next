@@ -4,10 +4,11 @@ import { type ReactNode, useState } from "react";
 import { site } from "@/config/site";
 import { call } from "@/lib/api";
 import { formatBytes } from "@/lib/format";
+import { proLicense, useLicense } from "@/lib/license";
 import { type SavedWork, saveWork, TooLargeToSave, workSize } from "@/lib/work";
 
 const open = async (plan: "pass" | "pro", from: string) =>
-  (await call<{ url: string }>({ path: "checkout", body: { plan, from } })).url;
+  (await call<{ url: string }>({ path: "checkout", body: { plan, from, token: plan === "pro" ? (proLicense()?.token ?? "") : "" } })).url;
 
 /** Saves any open work, then goes to Stripe. If the work can't be saved, offers a new tab instead. */
 export function BuyButton({
@@ -73,4 +74,12 @@ export function BuyButton({
       {error && <p role="alert" className="mt-2 max-w-[60ch] text-was">{error}</p>}
     </div>
   );
+}
+
+/** A plan's button on the pricing page. A subscriber has nothing left to buy. */
+export function PlanButton({ plan, children, main }: { plan: "pass" | "pro"; children: ReactNode; main?: boolean }) {
+  const license = useLicense();
+  if (license?.active && license.plan === "pro")
+    return <p className="font-semibold text-now">{plan === "pro" ? <>You have Pro. <a href="#license">Manage it</a></> : "Included in your Pro"}</p>;
+  return <BuyButton plan={plan} from="/pricing" main={main}>{children}</BuyButton>;
 }

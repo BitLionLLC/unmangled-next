@@ -15,7 +15,7 @@ export function mix(text: string, seed: number): [number, number] {
 /**
  * A short stand-in for a value, so millions can be held at once. Up to 12 characters it
  * is the value itself. Longer ones become 128 bits, where a chance match is far less
- * likely than a hardware error.
+ * likely than a hardware error. Those aren't valid text, so never encode or `detach` them.
  */
 export function compactKey(text: string): string {
   if (text.length <= 12) return text;

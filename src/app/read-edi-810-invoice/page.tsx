@@ -52,7 +52,7 @@ export default function Page() {
         <li>Codes and segments without a plain-English label are shown exactly as they are.</li>
         <li>It reads X12 810s, not EDIFACT invoices, and it can’t save a corrected EDI file.</li>
       </ul>
-      <p>Want to see what was ordered? <Link href={toolPath("edi850")}>Read the EDI 850 purchase order</Link>.</p>
+      <p>Was the invoice rejected? <Link href={toolPath("edi997")}>Find the reason in the 997</Link>. Want to see what was ordered? <Link href={toolPath("edi850")}>Read the EDI 850 purchase order</Link>.</p>
     </ToolPage>
   );
 }

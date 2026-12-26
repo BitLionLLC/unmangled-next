@@ -10,7 +10,7 @@ export const CANARY = "Zq7Canary";
 export const STRIPE_ORIGIN = "http://localhost:3212";
 
 /** The only things the site may send to its own server. */
-const ALLOWED_FIELDS = ["plan", "from", "session", "key", "token"];
+const ALLOWED_FIELDS = ["plan", "from", "session", "key", "token", "email"];
 
 /** The marker as it would look in a URL, JSON, base64 at any offset, hex, or UTF-16. */
 const disguises = [

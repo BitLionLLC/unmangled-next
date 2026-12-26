@@ -71,7 +71,7 @@ export function CheckoutDone() {
       {license?.key && (
         <div>
           <h2 className="mb-2 text-xl">Your license key</h2>
-          <p className="mb-3 max-w-[60ch]">Save this if you want to use another device. We only keep a scrambled copy, so we can’t show it to you again.</p>
+          <p className="mb-3 max-w-[60ch]">Save this if you want to use another device. We only keep a scrambled copy, so we can’t show it to you again. If you lose it, the Pricing page can email you a new one.</p>
           <LicenseKey value={license.key} />
         </div>
       )}

@@ -1,3 +1,4 @@
+import { contact } from "@/config/contact";
 import { SetupError } from "./env";
 
 export class RequestError extends Error {
@@ -28,6 +29,12 @@ export function ownOrigin(request: Request): string {
   return origin;
 }
 
+/** An email address typed by a visitor, or null. Strict enough to be safe in a mail header. */
+export function readEmail(text: string): string | null {
+  const email = text.trim();
+  return email.length <= contact.emailChars && /^[^\s@<>(),;:"\\[\]]+@[^\s@<>(),;:"\\[\]]+\.[^\s@<>(),;:"\\[\]]+$/.test(email) ? email : null;
+}
+
 /** Wraps a small JSON endpoint whose body may only hold the named text fields. */
 export function endpoint<Field extends string>(
   route: string,
@@ -36,6 +43,8 @@ export function endpoint<Field extends string>(
   maxLength = 4_000,
   /** What the visitor reads when a setting is missing. */
   unready = "Payments aren’t set up on this site yet.",
+  /** Fields that may be left out. They arrive as empty text. */
+  optional: readonly Field[] = [],
 ) {
   return async (request: Request) => {
     try {
@@ -49,7 +58,9 @@ export function endpoint<Field extends string>(
         throw new RequestError("That request isn’t valid.");
       }
       const known = body && typeof body === "object" && Object.keys(body).every((k) => (fields as readonly string[]).includes(k));
-      if (!known || fields.some((f) => typeof body[f] !== "string")) throw new RequestError("That request isn’t valid.");
+      if (!known) throw new RequestError("That request isn’t valid.");
+      for (const f of optional) body[f] ??= "";
+      if (fields.some((f) => typeof body[f] !== "string")) throw new RequestError("That request isn’t valid.");
       return json(await handler(body as Record<Field, string>, origin));
     } catch (error) {
       if (error instanceof RequestError) return json({ error: error.message }, error.status);

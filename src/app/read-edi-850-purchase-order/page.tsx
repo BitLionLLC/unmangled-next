@@ -51,7 +51,7 @@ export default function Page() {
         <li>It doesn’t check a partner’s own rules, and it can’t send an acknowledgment (997 or 855).</li>
         <li>It only reads the file. You can’t edit the order here and save it as EDI again.</li>
       </ul>
-      <p>Got the invoice for this order? <Link href={toolPath("edi810")}>Read an EDI 810 and check its total</Link>.</p>
+      <p>Did the seller answer? <Link href={toolPath("edi855")}>See what the 855 accepts</Link>. Got the invoice for this order? <Link href={toolPath("edi810")}>Read an EDI 810 and check its total</Link>.</p>
     </ToolPage>
   );
 }

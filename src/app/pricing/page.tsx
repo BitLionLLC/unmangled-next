@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BuyButton } from "@/components/license/BuyButton";
+import { PlanButton } from "@/components/license/BuyButton";
 import { LicensePanel } from "@/components/license/LicensePanel";
 import { limits, site } from "@/config/site";
 import { formatCount } from "@/lib/format";
@@ -29,7 +29,7 @@ export default function Page() {
               {limits.batchFiles} files at once with the same settings. You pay once, and it doesn’t renew.
             </p>
           </div>
-          <BuyButton plan="pass" from="/pricing">Buy a pass for ${site.pass.priceUsd}</BuyButton>
+          <PlanButton plan="pass">Buy a pass for ${site.pass.priceUsd}</PlanButton>
         </section>
         <section className="flex flex-wrap items-center justify-between gap-5 p-5 sm:p-6">
           <div className="max-w-[52ch]">
@@ -41,10 +41,10 @@ export default function Page() {
               end of the month you paid for.
             </p>
           </div>
-          <BuyButton plan="pro" from="/pricing" main={false}>Subscribe for ${site.pro.priceUsd} per month</BuyButton>
+          <PlanButton plan="pro" main={false}>Subscribe for ${site.pro.priceUsd} per month</PlanButton>
         </section>
       </div>
-      <h2 className="mt-12 mb-4 text-2xl">Your license</h2>
+      <h2 id="license" className="mt-12 mb-4 scroll-mt-6 text-2xl">Your license</h2>
       <LicensePanel />
     </>
   );

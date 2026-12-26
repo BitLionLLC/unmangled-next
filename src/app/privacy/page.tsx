@@ -63,7 +63,8 @@ export default function Page() {
       <p>
         Saving a recipe is your choice, and it’s the one time something about your file is sent. The recipe’s name, its
         settings, and the column and field names they use are stored with your Pro license in our database, which is run by
-        Convex, so they’re there on your other devices. Your browser keeps a copy too. Your rows and file names aren’t part of it.
+        Convex, so they’re there on your other devices. Your browser keeps a copy too. If you typed text
+        to fill a column with, such as a country, that’s stored too. Your rows and file names aren’t part of it.
       </p>
       <p>
         Recipes are kept until you delete them, even if your subscription ends. Deleting one removes it from our database and
@@ -86,6 +87,10 @@ export default function Page() {
         site stores a purchase number, a customer number from Stripe, when access ends, and a scrambled copy of your
         license key. We also get an email saying what was bought, or that a payment failed, with the amount and purchase
         number but not your name, email address, or card. None of that is connected to any file. Your license is saved in your browser so it’s there next time.
+      </p>
+      <p>
+        If you lose your key and ask for a new one on the <Link href="/pricing">Pricing page</Link>, we ask Stripe whether the email
+        address you enter has bought something here, and if so, send the key to it through Google’s mail service. The site doesn’t store the address.
       </p>
     </article>
   );

@@ -1,5 +1,10 @@
 import { readDocument } from "../document";
-import { explain, fromCents, parties, charges, units, type Reading, itemIds } from "../edi/labels";
+import { tools } from "@/config/tools";
+import { readAnswer, sayAnswered } from "../edi/answer";
+import { decimal, ONE, round, show } from "../edi/decimal";
+import { at, charges, explain, fromCents, itemIds, lineAnswers, nameOf, parties, type Reading, summarize, units } from "../edi/labels";
+import { readShipment } from "../edi/shipment";
+import { type EdiAdjustment, type EdiCheck, type EdiDocument, type EdiLine, type EdiNote, type EdiParty, type EdiType, ediTypes, isEdiType, lineColumns, type Parsed } from "../edi/types";
 import { describe, readX12, type Segment, type Transaction } from "../edi/x12";
 import { UserError } from "../errors";
 import { baseName, plural } from "../format";
@@ -8,7 +13,8 @@ import { type Table, type TableCell, type TableOptions, workbookBlocked, writeTa
 import type { DocumentFacts, Tool } from "./types";
 import { safeAsNumber } from "./zeros";
 
-export type EdiType = "850" | "810";
+export { decimal, show };
+export type { EdiType };
 
 export interface EdiReport {
   facts: DocumentFacts;
@@ -21,6 +27,9 @@ export interface EdiReport {
   unknownSegments: string[];
   unknownCodes: number;
   lines: number;
+  /** The main point in one sentence, for documents that answer something. */
+  verdict: string | null;
+  notes: EdiNote[];
   /** Positions of documents whose totals don't agree. */
   mismatched: number[];
 }
@@ -30,51 +39,6 @@ export interface EdiOptions extends TableOptions {
   document: number;
   /** Adds a table with every segment. */
   everything: boolean;
-}
-
-export interface EdiParty {
-  role: string;
-  name: string;
-  lines: string[];
-  id: string;
-}
-
-export interface EdiLine {
-  line: string;
-  quantity: string;
-  unit: string;
-  price: string;
-  /** Quantity times price, or empty when either is missing. */
-  amount: string;
-  ids: { label: string; value: string }[];
-  description: string;
-  /** Anything else said about the line. */
-  more: string;
-}
-
-export interface EdiAdjustment {
-  kind: string;
-  reason: string;
-  /** Positive when it adds to the total. */
-  amount: string;
-}
-
-export interface EdiCheck {
-  label: string;
-  stated: string;
-  found: string;
-  agrees: boolean;
-  note?: string;
-}
-
-export interface EdiDocument {
-  number: string;
-  facts: Reading[];
-  parties: EdiParty[];
-  lines: EdiLine[];
-  adjustments: EdiAdjustment[];
-  checks: EdiCheck[];
-  currency: string;
 }
 
 export interface EdiPreview {
@@ -90,47 +54,28 @@ interface Item extends EdiLine {
   part: { quantity: bigint | null; per: bigint };
 }
 
-interface Parsed extends Omit<EdiDocument, "lines"> {
-  lines: Item[];
-  source: Transaction;
-}
-
 interface EdiState {
   documents: Parsed[];
   rows: number;
 }
 
-/** Exact decimal arithmetic: amounts are whole numbers of 1/100,000,000. */
-const SCALE = 8;
-const ONE = 10n ** BigInt(SCALE);
-export function decimal(text: string): bigint | null {
-  const m = /^([+-]?)(\d*)(?:\.(\d*))?$/.exec(text.trim());
-  if (!m || (!m[2] && !m[3]) || (m[3]?.length ?? 0) > SCALE) return null;
-  const value = BigInt(m[2] || "0") * ONE + BigInt((m[3] ?? "").padEnd(SCALE, "0") || "0");
-  return m[1] === "-" ? -value : value;
-}
+const add = (text: string, more: string) => [text, more].filter(Boolean).join("; ");
 
-/** Rounds to `places` decimals, half away from zero. */
-const round = (value: bigint, places = 2) => {
-  const unit = 10n ** BigInt(SCALE - places);
-  const half = value < 0n ? -unit / 2n : unit / 2n;
-  return ((value + half) / unit) * unit;
-};
+/** The tags that differ between an order, the answer to it, and an invoice. */
+const shape = {
+  "850": { basics: "BEG", number: 3, item: "PO1" },
+  "855": { basics: "BAK", number: 3, item: "PO1" },
+  "810": { basics: "BIG", number: 2, item: "IT1" },
+} as const;
 
-export function show(value: bigint, least = 2): string {
-  const digits = (value < 0n ? -value : value).toString().padStart(SCALE + 1, "0");
-  const fraction = digits.slice(-SCALE).replace(/0+$/, "").padEnd(least, "0");
-  return `${value < 0n ? "-" : ""}${digits.slice(0, -SCALE)}${fraction && `.${fraction}`}`;
-}
+const interpret = (source: Transaction, type: EdiType): Parsed => (type === "856" ? readShipment(source) : type === "997" ? readAnswer(source) : readOrder(source, type));
 
-const at = (segment: Segment, index: number) => segment.values[index]?.trim() ?? "";
-const nameOf = (codes: Record<string, string>, code: string) => (Object.hasOwn(codes, code) ? codes[code] : code);
-const summarize = (readings: Reading[]) => readings.map((r) => `${r.label}: ${r.value}`).join(", ");
-
-function interpret(source: Transaction, type: EdiType): Parsed {
+/** Reads the documents that are a list of priced lines. */
+function readOrder(source: Transaction, type: keyof typeof shape): Parsed {
   const { segments } = source;
-  const itemTag = type === "850" ? "PO1" : "IT1";
-  const basics = segments.find((s) => s.tag === (type === "850" ? "BEG" : "BIG"));
+  const { item: itemTag, basics: basicsTag, number: numberAt } = shape[type];
+  const basics = segments.find((s) => s.tag === basicsTag);
+  const answers = { taken: 0, changed: 0, refused: 0, open: 0 };
   const facts: Reading[] = basics ? explain(basics.tag, basics.values).readings : [];
   const people: EdiParty[] = [];
   const lines: Item[] = [];
@@ -150,6 +95,7 @@ function interpret(source: Transaction, type: EdiType): Parsed {
     switch (tag) {
       case "BEG":
       case "BIG":
+      case "BAK":
         break;
       case itemTag: {
         const quantity = decimal(at(segment, 2));
@@ -163,6 +109,7 @@ function interpret(source: Transaction, type: EdiType): Parsed {
           amount: "",
           ids: [],
           description: "",
+          extra: {},
           more: per > 1n ? `Price is per ${per === 100n ? "100" : "1,000"} units` : "",
           part: { quantity, per },
         };
@@ -207,6 +154,27 @@ function interpret(source: Transaction, type: EdiType): Parsed {
             line: item !== null,
           });
         if (item) item.more = [item.more, `${name}: ${summarize(readings)}`].filter(Boolean).join("; ");
+        break;
+      }
+      case "ACK": {
+        if (!item) {
+          facts.push({ label: name!, value: summarize(readings), known: true });
+          break;
+        }
+        const answer = Object.hasOwn(lineAnswers, at(segment, 1)) ? lineAnswers[at(segment, 1)] : null;
+        const amount = [at(segment, 2), nameOf(units, at(segment, 3))].filter(Boolean).join(" ");
+        const when = readings.filter((r) => r.position === 4 || r.position === 5).map((r) => r.value).join(" ");
+        item.extra.Answer = add(item.extra.Answer ?? "", [answer?.text ?? at(segment, 1), amount, when].filter(Boolean).join(", "));
+        const others = readings.filter((r) => (r.position ?? 9) > 5);
+        if (others.length) item.more = add(item.more, `${name}: ${summarize(others)}`);
+        const quantity = decimal(at(segment, 2));
+        if (answer?.took !== true) {
+          if (answer) item.extra.Confirmed ??= "0";
+        } else if (quantity !== null) item.extra.Confirmed = show((decimal(item.extra.Confirmed ?? "0") ?? 0n) + quantity, 0);
+        if (!answer || answer.took === null) answers.open++;
+        else if (!answer.took) answers.refused++;
+        else if (!answer.asOrdered) answers.changed++;
+        else answers.taken++;
         break;
       }
       case "TXI": {
@@ -288,34 +256,50 @@ function interpret(source: Transaction, type: EdiType): Parsed {
       });
     }
   }
-  const number = basics ? at(basics, type === "850" ? 3 : 2) : "";
-  return { number: number || `Control number ${source.control}`, facts: facts.filter((f) => f.value), parties: people, lines, adjustments, checks, currency, source };
+  const number = basics ? at(basics, numberAt) : "";
+  const { notes, verdict } = type === "855" ? judge(basics ? at(basics, 2) : "", lines, answers) : { notes: [], verdict: null };
+  return { number: number || `Control number ${source.control}`, facts: facts.filter((f) => f.value), parties: people, lines, adjustments, checks, currency, source, notes, verdict };
+}
+
+
+/** What an 855 comes down to. The seller answers the whole order, and can answer each line too. */
+function judge(code: string, lines: Item[], { changed, refused, open }: Record<"changed" | "refused" | "open", number>): Pick<Parsed, "notes" | "verdict"> {
+  const notes: EdiNote[] = [];
+  const many = (n: number, one: string, more: string) => `${plural(n, "answer")} ${n === 1 ? one : more}`;
+  if (refused) notes.push({ tone: "problem", text: `${many(refused, "says", "say")} the seller won’t ship a line.` });
+  if (open) notes.push({ tone: "care", text: `${many(open, "leaves", "leave")} a line out of stock, on hold, or marked with a code that isn’t on the list here.` });
+  if (changed) notes.push({ tone: "care", text: `${many(changed, "accepts", "accept")} a line with a change, such as another quantity, price, or date.` });
+  const short = lines.filter(({ part, extra }) => part.quantity !== null && extra.Confirmed !== undefined && decimal(extra.Confirmed)! < part.quantity).length;
+  if (short) notes.push({ tone: "care", text: `${plural(short, "line")} ${short === 1 ? "is" : "are"} confirmed for less than the quantity on the line. Compare “Quantity” with “Confirmed”.` });
+  const silent = lines.filter((l) => l.extra.Answer === undefined).length;
+  if (silent && silent < lines.length) notes.push({ tone: "care", text: `${plural(silent, "line")} ${silent === 1 ? "has" : "have"} no answer of ${silent === 1 ? "its" : "their"} own.` });
+
+  if (/^R[JDFO]$/.test(code)) return { notes, verdict: "The seller rejected this order." };
+  if (lines.length && lines.every((l) => l.extra.Confirmed === "0") && refused && !open) return { notes, verdict: "The seller rejected every line of this order." };
+  if (refused || open || changed || short || code === "AC") return { notes, verdict: "The seller didn’t accept this order exactly as it was." };
+  return { notes, verdict: ["AD", "AK", "AP", "AT"].includes(code) || (lines.length && !silent) ? "The seller accepted this order." : null };
 }
 
 const numeric = (value: string): TableCell => (safeAsNumber(value) ? { number: value } : value);
 
-/** Item numbers become columns, in the order they first appear. */
-function linesTable(documents: Parsed[], numberLabel: string, max: number): Table {
-  const labels = new Set<string>();
-  for (const d of documents) for (const l of d.lines) for (const id of l.ids) labels.add(id.label);
-  const ids = [...labels];
+function linesTable(documents: Parsed[], type: EdiType, max: number): Table {
+  const columns = lineColumns(type, documents.flatMap((d) => d.lines));
   const rows: TableCell[][] = [];
   for (const d of documents)
     for (const l of d.lines) {
       if (rows.length >= max) break;
-      const own = ids.map((label) => l.ids.filter((id) => id.label === label).map((id) => id.value).join(", "));
-      rows.push([d.number, l.line, numeric(l.quantity), l.unit, numeric(l.price), numeric(l.amount), l.description, ...own, l.more]);
+      rows.push([d.number, ...columns.map(({ kind, of }) => (kind === "number" || kind === "money" ? numeric(of(l)) : of(l)))]);
     }
-  return { name: "Lines", header: headings([numberLabel, "Line", "Quantity", "Unit", "Unit price", "Line amount", "Description", ...ids, "Other details"]), rows };
+  return { name: "Lines", header: headings([ediTypes[type].number, ...columns.map((c) => c.label)]), rows };
 }
 
 function makeTables(documents: Parsed[], type: EdiType, options: EdiOptions, max: number): Table[] {
-  const numberLabel = type === "850" ? "Order number" : "Invoice number";
+  const { number: numberLabel, table: name } = ediTypes[type];
   const factLabels = new Set<string>();
   for (const d of documents) for (const f of d.facts) if (f.label !== numberLabel) factLabels.add(f.label);
   const labels = [...factLabels];
   const main: Table = {
-    name: type === "850" ? "Orders" : "Invoices",
+    name,
     header: headings([numberLabel, "From (ID)", "To (ID)", "Lines", ...labels, "Totals agree"]),
     rows: documents.map((d) => [
       d.number, d.source.sender, d.source.receiver, { number: String(d.lines.length) },
@@ -323,7 +307,7 @@ function makeTables(documents: Parsed[], type: EdiType, options: EdiOptions, max
       !d.checks.length ? "Nothing to check" : d.checks.every((c) => c.agrees) ? "Yes" : "No",
     ]),
   };
-  const tables = [main, linesTable(documents, numberLabel, max)];
+  const tables = [main, linesTable(documents, type, max)];
   const addresses = documents.flatMap((d) => d.parties.map((p): TableCell[] => [d.number, p.role, p.name, p.id, p.lines.join("\n")]));
   if (addresses.length) tables.push({ name: "Addresses", header: [numberLabel, "Role", "Name", "ID", "Address and contacts"], rows: addresses });
   const extra = documents.flatMap((d) => d.adjustments.map((a): TableCell[] => [d.number, a.kind, a.reason, numeric(a.amount)]));
@@ -343,7 +327,6 @@ function makeTables(documents: Parsed[], type: EdiType, options: EdiOptions, max
 }
 
 const rowsIn = (d: Parsed) => Math.max(1, d.lines.length);
-const titles = { "850": "purchase order", "810": "invoice" };
 
 export const edi = (type: EdiType): Tool<EdiState, EdiReport, EdiOptions, EdiPreview> => ({
   async analyze(blob, read, ctx) {
@@ -353,12 +336,13 @@ export const edi = (type: EdiType): Tool<EdiState, EdiReport, EdiOptions, EdiPre
     const others = new Map<string, number>();
     for (const t of transactions) if (t.type !== type) others.set(t.type, (others.get(t.type) ?? 0) + 1);
     if (!wanted.length) {
-      const other = type === "850" ? "810" : "850";
+      const other = transactions.map((t) => t.type).find(isEdiType);
+      const own = `${ediTypes[type].one}s`;
       throw new UserError(
-        others.has(other)
-          ? `This file holds ${plural(others.get(other)!, titles[other])} (type ${other}), not ${type === "850" ? "purchase orders" : "invoices"}. Use “Read an EDI ${other}” for it.`
+        other
+          ? `This file holds ${plural(others.get(other)!, ediTypes[other].one)} (type ${other}), not ${own}. Use “${tools[`edi${other}`].short}” for it.`
           : transactions.length
-            ? `This file has no document of type ${type}. This page reads ${type === "850" ? "purchase orders" : "invoices"} only.`
+            ? `This file has no document of type ${type}. This page reads ${own} only.`
             : "This file has an envelope but no documents inside it.",
       );
     }
@@ -375,7 +359,7 @@ export const edi = (type: EdiType): Tool<EdiState, EdiReport, EdiOptions, EdiPre
     return {
       state: { documents, rows: documents.reduce((sum, d) => sum + rowsIn(d), 0) },
       report: {
-        facts: { bytes: blob.size, about: plural(documents.length, titles[type]), encoding, encodingGuessed },
+        facts: { bytes: blob.size, about: plural(documents.length, ediTypes[type].one), encoding, encodingGuessed },
         delimiters: delimiters.map(describe),
         documents: documents.map((d) => ({ number: d.number.slice(0, 60), lines: d.lines.length })),
         others: [...others].map(([t, count]) => ({ type: t.slice(0, 5), count })),
@@ -383,20 +367,22 @@ export const edi = (type: EdiType): Tool<EdiState, EdiReport, EdiOptions, EdiPre
         unknownSegments: [...unknown].slice(0, 20),
         unknownCodes,
         lines,
+        verdict: type === "997" ? sayAnswered(documents.map((d) => d.answered)) : documents.length === 1 ? documents[0].verdict : null,
+        notes: documents.flatMap((d) => d.notes.map(({ tone, text }) => ({ tone, text: documents.length > 1 ? `${ediTypes[type].what} ${d.number.slice(0, 60)}: ${text}` : text }))).slice(0, 20),
         mismatched: documents.flatMap((d, i) => (d.checks.some((c) => !c.agrees) ? [i] : [])),
       },
     };
   },
 
   preview({ documents, rows }, options) {
-    const { source, lines, ...document } = documents[options.document] ?? documents[0];
+    const { source, lines, number, facts, parties, adjustments, checks, currency } = documents[options.document] ?? documents[0];
     return {
-      document: { ...document, lines: lines.slice(0, 50).map((l) => ({ line: l.line, quantity: l.quantity, unit: l.unit, price: l.price, amount: l.amount, ids: l.ids, description: l.description, more: l.more })) },
+      document: { number, facts, parties, adjustments, checks, currency, lines: lines.slice(0, 50).map((l) => ({ line: l.line, quantity: l.quantity, unit: l.unit, price: l.price, amount: l.amount, ids: l.ids, description: l.description, extra: l.extra, more: l.more })) },
       totalLines: lines.length,
       segments: source.segments.slice(0, 60).map((s) => ({ raw: s.raw.slice(0, 500), ...explain(s.tag, s.values) })),
       totalSegments: source.segments.length,
       rows,
-      blocked: options.format === "xlsx" ? workbookBlocked([{ rows: documents.reduce((sum, d) => sum + d.source.segments.length, 0), columns: options.everything ? 6 : 1 }, { rows, columns: 12 }]) : null,
+      blocked: options.format === "xlsx" ? workbookBlocked([{ rows: documents.reduce((sum, d) => sum + d.source.segments.length, 0), columns: options.everything ? 6 : 1 }, { rows, columns: 1 + lineColumns(type, documents.flatMap((d) => d.lines)).length }]) : null,
     };
   },
 
@@ -417,11 +403,11 @@ export const edi = (type: EdiType): Tool<EdiState, EdiReport, EdiOptions, EdiPre
       files,
       summary: {
         read: total, changed: 0, removed: 0, skipped: rows - count, written,
-        counts: [[type === "850" ? "Orders written" : "Invoices written", included.length], ["Lines written", written], ["Lines left out", total - written]],
+        counts: [[`${ediTypes[type].table} written`, included.length], ["Lines written", written], ["Lines left out", total - written]],
         notes: [
           options.everything ? "The “All segments” table holds every line of each document next to its original, including anything without a label here." : "The table with every original segment was left out, as you chose.",
-          "Line amounts are worked out here, as quantity times unit price. They aren't in the file.",
-          ...(mismatched ? [`${plural(mismatched, titles[type])} ${mismatched === 1 ? "has" : "have"} totals that don't agree. See the “Checks” table.`] : []),
+          ...(ediTypes[type].priced ? ["Line amounts are worked out here, as quantity times unit price. They aren't in the file."] : []),
+          ...(mismatched ? [`${plural(mismatched, ediTypes[type].one)} ${mismatched === 1 ? "has" : "have"} totals that don't agree. See the “Checks” table.`] : []),
           ...notes,
           ...(total > written ? [`${plural(total - written, "line")} not included because the free download stops at a set number of rows.`] : []),
         ],

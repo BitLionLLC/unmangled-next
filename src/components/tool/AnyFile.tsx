@@ -14,7 +14,7 @@ import { DropZone, type Input } from "./DropZone";
 import { ToolChoices } from "./ToolChoices";
 
 /** Offers every file, because a broken one may have any ending, or none. */
-const anything: Input = { name: "data", prompt: "Drop any broken data file here", hint: "CSV, JSON, XML, Base64, or EDI. We’ll find the problem and open the right tool.", accept: "", paste: "Paste the contents of your file", pastedAs: "pasted.txt" };
+const anything: Input = { name: "data", prompt: "Drop any broken data file here", hint: "CSV, Excel, JSON, XML, Base64, EDI, or bank files. We’ll find the problem and open the right tool.", accept: "", paste: "Paste the contents of your file", pastedAs: "pasted.txt" };
 
 const csvTools = toolGroups[0].tools;
 
@@ -95,11 +95,11 @@ export function AnyFile() {
       ) : undecided ? (
         <div className="p-5 sm:p-6">
           <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none">
-            {undecided.found === "several" ? `What do you want to do with these ${formatCount(undecided.files.length)} CSVs?` : "We didn’t find a problem in this file"}
+            {undecided.found === "several" ? `What do you want to do with these ${formatCount(undecided.files.length)} files?` : "We didn’t find a problem in this file"}
           </h2>
           {undecided.found === "several" ? (
             <>
-              <ToolChoices files={undecided.files} tools={["merge", "compare"]} />
+              <ToolChoices files={undecided.files} tools={["merge", "compare", "lookup"]} />
               <button type="button" className="btn btn-plain" onClick={() => void check(undecided.files, true)}>
                 Find the problem and fix them all the same way
               </button>

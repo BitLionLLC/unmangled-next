@@ -77,8 +77,8 @@ export default function Page() {
       <h2>Reading the files yourself</h2>
       <p>
         You don’t need EDI software to look inside. An X12 file is text, with a short code at the start of each segment. You can open
-        an <Link href={toolPath("edi850")}>850</Link> or <Link href={toolPath("edi810")}>810</Link> here and see it in plain English. We don’t have readers for
-        the 855 and 856 yet.
+        an <Link href={toolPath("edi850")}>850</Link>, <Link href={toolPath("edi855")}>855</Link>, <Link href={toolPath("edi856")}>856</Link>,{" "}
+        <Link href={toolPath("edi810")}>810</Link>, or <Link href={toolPath("edi997")}>997</Link> here and see it in plain English.
       </p>
       <p>
         One caution: every buyer uses the standard a little differently and publishes its own guide. If that guide and a general explanation like this one disagree,

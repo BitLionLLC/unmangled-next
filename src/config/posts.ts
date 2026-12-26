@@ -94,7 +94,7 @@ export const posts = [
     description:
       "Follow one purchase order through EDI: the 850 order, 855 reply, 856 ship notice, and 810 invoice, plus where the 860 and 997 fit in.",
     published: "2026-12-25",
-    tools: ["edi850", "edi810"],
+    tools: ["edi850", "edi855", "edi856", "edi810", "edi997"],
     card: { was: "BEG*00*SA*PO-48213", now: "Order PO-48213" },
   },
 ] as const satisfies PostInfo[];

@@ -89,6 +89,9 @@ const follow: Record<Follow, Pick<Next<Base64Options>, "to" | "text">> = {
   json: { to: "json", text: "The file is JSON. Check that it’s valid." },
   xml: { to: "xml", text: "The file is XML. Turn it into a table." },
   edi850: { to: "edi850", text: "The file is an EDI purchase order. Read it in plain English." },
+  edi855: { to: "edi855", text: "The file is an EDI order acknowledgment. See what the seller accepted." },
+  edi856: { to: "edi856", text: "The file is an EDI ship notice. See what’s in each carton." },
+  edi997: { to: "edi997", text: "The file is an EDI functional acknowledgment. See what was accepted." },
   edi810: { to: "edi810", text: "The file is an EDI invoice. Read it and check the total." },
 };
 

@@ -124,7 +124,7 @@ describe("reader on broken files", () => {
 describe("file checks", () => {
   it("explains files that aren't CSVs", async () => {
     const zip = blobOf(new Uint8Array([0x50, 0x4b, 3, 4, 0, 0]));
-    await expect(planRead(zip, {}, quietContext)).rejects.toThrow(/Excel workbook or ZIP/);
+    await expect(planRead(zip, {}, quietContext)).rejects.toThrow(/ZIP file or a damaged Excel workbook/);
     await expect(planRead(blobOf(fixtures.empty), {}, quietContext)).rejects.toThrow(/empty/);
     await expect(planRead(blobOf(new Uint8Array([1, 0, 0, 7, 9, 0])), {}, quietContext)).rejects.toThrow(/doesn't look like text/);
   });

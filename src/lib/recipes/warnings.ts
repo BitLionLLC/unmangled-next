@@ -1,11 +1,14 @@
 import type { ToolId } from "@/config/tools";
 import { formatCount, plural } from "../format";
+import type { BankReport } from "../tools/bank";
 import { type Base64Report, withArticle } from "../tools/base64";
 import type { DuplicatesReport } from "../tools/duplicates";
 import type { EdiReport } from "../tools/edi";
 import type { JsonReport } from "../tools/json";
 import type { JsonTableReport } from "../tools/jsontable";
-import { encodingNames } from "../tools/shared";
+import type { MaskReport } from "../tools/mask";
+import type { NumbersReport } from "../tools/numbers";
+import { columnName, encodingNames } from "../tools/shared";
 import type { ShopifyReport } from "../tools/shopify";
 import type { SplitReport } from "../tools/split";
 import type { DocumentFacts, FileFacts } from "../tools/types";
@@ -19,6 +22,7 @@ const twice = (n: number) => n > 0 && `${plural(n, "name")} ${n === 1 ? "appears
 
 const edi = (r: EdiReport): Warnings => [
   ...r.problems,
+  ...r.notes.map((note) => note.text),
   r.mismatched.length > 0 && `The totals don’t match the lines in ${r.mismatched.slice(0, 5).map((i) => r.documents[i].number).join(", ")}${r.mismatched.length > 5 ? " and others" : ""}.`,
   r.others.length > 0 && `Documents of another type were left out: ${r.others.map((o) => `${formatCount(o.count)} of type ${o.type}`).join(", ")}.`,
   r.unknownCodes > 0 && `${plural(r.unknownCodes, "code")} without a label here ${r.unknownCodes === 1 ? "is" : "are"} shown as in the file.`,
@@ -38,6 +42,17 @@ const found = {
     r.tooLarge && "The file is over Shopify’s 15 MB limit.",
     r.missingOptions && "There’s a SKU or weight column but no Option1 name and value. When you update existing products this way, Shopify deletes their variants and makes a new one.",
   ],
+  numbers: (r: NumbersReport): Warnings =>
+    r.columns.map((c) => c.currencies.length > 1 && `“${columnName(r.facts.columns, c.index)}” has amounts in more than one currency: ${c.currencies.slice(0, 6).join(", ")}.`),
+  mask: (r: MaskReport): Warnings => [
+    r.unevenRows > 0 && `${plural(r.unevenRows, "row")} ${r.unevenRows === 1 ? "doesn’t" : "don’t"} line up with the headings and ${r.unevenRows === 1 ? "was" : "were"} left out.`,
+  ],
+  bank: (r: BankReport): Warnings => [
+    !r.complete && "The file stops before its end, so transactions may be missing.",
+    r.badAmounts > 0 && `${plural(r.badAmounts, "amount")} ${r.badAmounts === 1 ? "isn’t a number and was" : "aren’t numbers and were"} copied as text.`,
+    r.badDates > 0 && `${plural(r.badDates, "date")} couldn’t be read and ${r.badDates === 1 ? "was" : "were"} copied as in the file.`,
+    r.repeatedIds > 0 && `${plural(r.repeatedIds, "transaction")} ${r.repeatedIds === 1 ? "has" : "have"} the same ID as another one.`,
+  ],
   json: (r: JsonReport): Warnings => [twice(r.repeatedKeys)],
   jsontable: (r: JsonTableReport): Warnings => [r.repeatedKeys > 0 && `${twice(r.repeatedKeys)} Only the last value of each is in the table.`],
   xml: (r: XmlReport): Warnings => [r.mixed !== null && `“${r.mixed}” mixes text with tags. Its own text is kept in one column, but not where the tags stood in it.`],
@@ -47,6 +62,9 @@ const found = {
     r.kind.risky === true && "This kind of file can run code when you open it. Only open it if you trust where the text came from.",
   ],
   edi850: edi,
+  edi855: edi,
+  edi856: edi,
+  edi997: edi,
   edi810: edi,
 };
 

@@ -109,7 +109,7 @@ function Preview({ report, preview }: { report: CompareReport; preview: CompareP
 export const compareUi: ToolUi<CompareReport, CompareOptions, ComparePreview> = {
   id: "compare",
   sample,
-  several: { least: 2, most: 2, roles: ["Old file", "New file"] },
+  several: { least: 2, most: 2, roles: ["Old file", "New file"], byAge: true, swap: "Swap old and new" },
   initialOptions: (_, previous) => previous ?? { exact: false },
   headline: (r) =>
     r.added || r.removed || r.changed

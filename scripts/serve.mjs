@@ -1,6 +1,6 @@
 // Serves the production build locally the way Netlify does: static files from out/, headers
-// from netlify.toml, and netlify/functions/api.mts for /api. Usage: npm start -- --port 3000
-import { existsSync, readFileSync, statSync } from "node:fs";
+// from netlify.toml, and netlify/functions for /api. Rate limits work only on Netlify. Usage: npm start -- --port 3000
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, join, normalize } from "node:path";
@@ -31,7 +31,12 @@ const vite = await createVite({
   root, configFile: false, appType: "custom", logLevel: "error", server: { middlewareMode: true, ws: false, watch: null },
   resolve: { alias: { "@": join(root, "src") } }, optimizeDeps: { noDiscovery: true },
 });
-const api = (await vite.ssrLoadModule("/netlify/functions/api.mts")).default;
+const functions = new Map();
+for (const name of readdirSync(join(root, "netlify/functions"))) {
+  const { default: answer, config } = await vite.ssrLoadModule(`/netlify/functions/${name}`);
+  for (const path of [config.path].flat()) functions.set(path, answer);
+}
+const api = (request) => functions.get(new URL(request.url).pathname)?.(request) ?? new Response("Not found", { status: 404 });
 
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
 function find(pathname) {

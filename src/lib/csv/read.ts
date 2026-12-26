@@ -7,6 +7,8 @@ export type Delimiter = (typeof DELIMITERS)[number];
 
 /** What the visitor can override. Anything left out is detected. */
 export interface ReadOptions {
+  /** The sheet to read, when the file is an Excel workbook. */
+  sheet?: string;
   encoding?: Encoding;
   delimiter?: Delimiter;
 }
@@ -19,6 +21,7 @@ export interface ReadPlan {
 }
 
 export async function planRead(blob: Blob, options: ReadOptions, ctx: Context): Promise<ReadPlan> {
+  if (ctx.shared) return ctx.shared.plan;
   if (blob.size === 0) throw new UserError("This file is empty. There are no rows to work with.");
   const detected = await detectEncoding(blob, ctx);
   const encoding = options.encoding ?? detected.encoding;
@@ -92,6 +95,11 @@ export async function* readRecords(
   ctx: Context,
   expected?: number,
 ): AsyncGenerator<CsvRecord[]> {
+  const ready = ctx.shared?.records;
+  if (ready) {
+    ctx.shared!.records = undefined;
+    return yield* ready;
+  }
   const reader = new CsvReader(plan.delimiter);
   reader.expected = expected ?? 0;
   const drain = () => {
@@ -108,6 +116,31 @@ export async function* readRecords(
   }
   reader.end();
   yield drain();
+}
+
+interface Link {
+  batch: CsvRecord[];
+  next(): Promise<Link | null>;
+}
+
+/**
+ * Lets several readers walk through the same records. A batch is freed once the slowest has
+ * passed it. They wait for the same batch, so none gets far ahead.
+ */
+export function shareRecords(source: AsyncGenerator<CsvRecord[]>, readers: number): AsyncGenerator<CsvRecord[]>[] {
+  const after = (): Link["next"] => {
+    let link: Promise<Link | null> | undefined;
+    return () => (link ??= source.next().then(({ done, value }) => (done ? null : { batch: value, next: after() })));
+  };
+  async function* walk(next: Link["next"]) {
+    // Holding on to the first link would keep all the others in memory.
+    for (let link = await next(); link; link = await next()) {
+      next = link.next;
+      yield link.batch;
+    }
+  }
+  const first = after();
+  return Array.from({ length: readers }, () => walk(first));
 }
 
 export class LineEndings {

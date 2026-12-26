@@ -201,7 +201,7 @@ describe("saved recipes", () => {
     const steps = [await step("duplicates", secret, { columns: [0] }, dedupe), await step("dates", secret, {}, { ...iso, order: { 1: "dmy" } }), await step("zeros", secret, {}, { textColumns: [0] })];
     expect(JSON.stringify(steps)).not.toContain("secret");
   });
-  it("cover every tool except the two that already take several files", () => {
-    expect(toolList.filter((t) => !repeatable(t.id)).map((t) => t.id)).toEqual(["merge", "compare"]);
+  it("cover every tool except those that already take several files", () => {
+    expect(toolList.filter((t) => !repeatable(t.id)).map((t) => t.id)).toEqual(["merge", "compare", "lookup"]);
   });
 });

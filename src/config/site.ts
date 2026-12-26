@@ -26,10 +26,15 @@ export const limits = {
   xlsxCells: 4_000_000,
   /** Cells a comparison can hold in memory, over both files. */
   compareCells: 80_000_000,
-  /** JSON, Base64, and EDI are held in memory while they are read. */
+  /** The file that a lookup searches is held in memory. The other one isn't. */
+  lookupBytes: 300_000_000,
+  /** JSON, Base64, EDI, and bank files are held in memory while they are read. */
   documentBytes: 100_000_000,
   /** Values an XML export can hold in memory while the file is read. */
   xmlCells: 20_000_000,
+  /** An Excel workbook, and what one of its parts may unpack to. */
+  workbookFileBytes: 200_000_000,
+  workbookBytes: 1_500_000_000,
   mergeFiles: 50,
   batchFiles: 100,
   /** Recipes stored with one license, and in one browser. */

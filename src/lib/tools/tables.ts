@@ -11,8 +11,8 @@ import { CONTROL, safeAsNumber } from "./zeros";
 
 export type TableFormat = "xlsx" | "csv";
 
-/** Text, or a number written exactly as the file had it. */
-export type TableCell = string | boolean | null | undefined | { number: string };
+/** Text, a number written exactly as the file had it, or a day as year-month-day. */
+export type TableCell = string | boolean | null | undefined | { number: string } | { date: string };
 
 export interface Table {
   name: string;
@@ -28,7 +28,7 @@ export interface TableOptions {
 }
 
 export const cellText = (cell: TableCell) =>
-  cell === null || cell === undefined ? "" : typeof cell === "object" ? cell.number : typeof cell === "string" ? cell : cell ? "TRUE" : "FALSE";
+  cell === null || cell === undefined ? "" : typeof cell === "object" ? ("date" in cell ? cell.date : cell.number) : typeof cell === "string" ? cell : cell ? "TRUE" : "FALSE";
 
 /** Excel's rules for sheet names: 31 characters, none of these symbols, and no repeats. */
 export function sheetNames(names: string[]): string[] {
@@ -94,6 +94,10 @@ export async function writeTables(tables: Table[], { format, exact }: TableOptio
   const toCell = (cell: TableCell): Cell => {
     if (cell === null || cell === undefined || cell === "") return null;
     if (typeof cell === "boolean") return { value: cell, type: Boolean };
+    if (typeof cell === "object" && "date" in cell) {
+      // Excel's calendar starts in 1900.
+      return cell.date < "1900-03-01" ? { value: cell.date, type: String } : { value: new Date(`${cell.date}T00:00:00Z`), type: Date, format: "yyyy-mm-dd" };
+    }
     if (typeof cell === "object") {
       if (!safeAsNumber(cell.number)) {
         long++;

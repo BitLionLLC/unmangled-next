@@ -55,7 +55,87 @@ export const charges: Codes = {
 
 const taxes: Codes = { ST: "State or province sales tax", LS: "State and local sales tax", GS: "Goods and services tax", VA: "Value added tax", TX: "All taxes", CS: "City sales tax", CT: "County tax", LT: "Local sales tax", SP: "State or province tax", SU: "Sales and use tax" };
 
+/** How the seller answers one line of an order. `took` is false when the seller won't ship it, and null while that's open. */
+export const lineAnswers: Record<string, { text: string; asOrdered: boolean; took: boolean | null }> = {
+  IA: { text: "Accepted", asOrdered: true, took: true },
+  AC: { text: "Accepted and shipped", asOrdered: true, took: true },
+  AR: { text: "Accepted and ready to ship", asOrdered: true, took: true },
+  AA: { text: "Accepted, and passed to another location", asOrdered: true, took: true },
+  IC: { text: "Accepted with changes", asOrdered: false, took: true },
+  IP: { text: "Accepted at another price", asOrdered: false, took: true },
+  IQ: { text: "Accepted in another quantity", asOrdered: false, took: true },
+  DR: { text: "Accepted for another date", asOrdered: false, took: true },
+  IS: { text: "Accepted with a substitute item", asOrdered: false, took: true },
+  BP: { text: "Part ships now, and the rest later", asOrdered: false, took: true },
+  IE: { text: "Accepted, price not settled yet", asOrdered: false, took: true },
+  SP: { text: "Accepted, date not settled yet", asOrdered: false, took: true },
+  IB: { text: "Out of stock, ships later", asOrdered: false, took: null },
+  IH: { text: "On hold", asOrdered: false, took: null },
+  IF: { text: "On hold, because the description isn’t complete", asOrdered: false, took: null },
+  IW: { text: "On hold until a requirement is waived", asOrdered: false, took: null },
+  IR: { text: "Rejected", asOrdered: false, took: false },
+  ID: { text: "Removed", asOrdered: false, took: false },
+  R1: { text: "Rejected: not part of the contract", asOrdered: false, took: false },
+  R2: { text: "Rejected: item number not valid", asOrdered: false, took: false },
+  R3: { text: "Rejected: unit not valid", asOrdered: false, took: false },
+  R4: { text: "Rejected: contract item not available", asOrdered: false, took: false },
+};
+
+const orderAnswers: Codes = {
+  AC: "Accepted with changes", AD: "Accepted as ordered, with the lines listed", AE: "Accepted, and only the exceptions are listed", AH: "On hold", AK: "Accepted as ordered", AP: "Accepted", AT: "Accepted",
+  RD: "Rejected, with the lines listed", RF: "Rejected, and only the exceptions are listed", RJ: "Rejected", RO: "Rejected, with another offer",
+};
+
+/** What the documents in a group are, by the letters on its GS line. */
+export const groupTypes: Codes = {
+  PO: "Purchase orders (850)", PR: "Order acknowledgments (855)", PC: "Order changes (860)", SH: "Ship notices (856)", IN: "Invoices (810)", FA: "Acknowledgments (997)", RA: "Payment details (820)",
+  SC: "Price lists (832)", IB: "Stock levels (846)", PD: "Sales and stock reports (852)", OW: "Warehouse shipping orders (940)", SW: "Warehouse shipping reports (945)", SM: "Truckload offers (204)",
+};
+
+export const documentTypes: Codes = {
+  "850": "purchase order", "855": "order acknowledgment", "856": "ship notice", "810": "invoice", "860": "order change", "865": "answer to an order change", "820": "payment details", "832": "price list",
+  "846": "stock levels", "852": "sales and stock report", "940": "warehouse shipping order", "945": "warehouse shipping report", "204": "truckload offer", "997": "acknowledgment",
+};
+
+const verdicts: Codes = { A: "Accepted", E: "Accepted, but with errors", P: "Partly accepted", R: "Rejected", M: "Rejected: failed a security check", W: "Rejected: failed a security check", X: "Rejected: could not be decrypted" };
+const segmentErrors: Codes = {
+  "1": "not a known segment", "2": "wasn’t expected here", "3": "is required, but missing", "4": "its group repeats too often", "5": "is used too often", "6": "doesn’t belong in this kind of document", "7": "is in the wrong place", "8": "has errors in its values",
+};
+const valueErrors: Codes = {
+  "1": "is required, but missing", "2": "is needed because of another value, but missing", "3": "is one value too many", "4": "is too short", "5": "is too long", "6": "has a character that isn’t allowed", "7": "isn’t one of the allowed codes", "8": "isn’t a valid date", "9": "isn’t a valid time", "10": "can’t be used together with another value",
+};
+const documentErrors: Codes = {
+  "1": "This type of document isn’t supported", "2": "The SE line at the end is missing", "3": "The control numbers on ST and SE differ", "4": "The number of segments on SE is wrong", "5": "Has errors in its segments", "6": "The document type on ST is missing or not valid", "7": "The control number on ST is missing or not valid", "23": "The control number was already used in this group",
+};
+const groupErrors: Codes = {
+  "1": "this type of group isn’t supported", "2": "this X12 version isn’t supported", "3": "the GE line at the end is missing", "4": "the control numbers on GS and GE differ", "5": "the number of documents on GE is wrong", "6": "the control number isn’t valid",
+};
+const labelKinds: Codes = { GM: "Carton label number (SSCC-18)", CP: "Carrier’s package number", UC: "Shipping container code", AA: "Carton label number (SSCC-18)", W: "Pallet number", ZZ: "Number both sides agreed on" };
+const levelKinds: Codes = { S: "Shipment", O: "Order", T: "Pallet", P: "Carton", I: "Item", E: "Trailer", K: "Kit" };
+
 export const segments: Record<string, SegmentLabel> = {
+  BAK: {
+    name: "Reply basics",
+    fields: { 1: ["Purpose", { "00": "Original", "01": "Cancellation", "04": "Change", "05": "Replacement", "06": "Confirmation", "07": "Duplicate" }], 2: ["Answer", orderAnswers], 3: "Order number", 4: ["Order date", "date"], 5: "Release number", 8: "Seller’s order number", 9: ["Reply date", "date"] },
+  },
+  ACK: { name: "Answer to the line", fields: { 1: ["Answer", Object.fromEntries(Object.entries(lineAnswers).map(([code, { text }]) => [code, text]))], 2: "Quantity", 3: ["Unit", units], 4: ["What happens", dates], 5: ["Date", "date"] }, pairs: 7 },
+  BSN: {
+    name: "Shipment basics",
+    fields: {
+      1: ["Purpose", { "00": "Original", "01": "Cancellation", "04": "Change", "05": "Replacement", "07": "Duplicate" }], 2: "Shipment number", 3: ["Notice date", "date"], 4: ["Notice time", "time"],
+      5: ["Packing list order", { "0001": "Shipment, order, carton, item", "0002": "Shipment, order, item, carton", "0004": "Shipment, order, item" }],
+    },
+  },
+  HL: { name: "Level of the packing list", fields: { 1: "Level number", 2: "Inside level", 3: ["Kind", levelKinds], 4: ["Has levels inside it", { "0": "No", "1": "Yes" }] } },
+  PRF: { name: "Order this belongs to", fields: { 1: "Order number", 2: "Release number", 3: "Change number", 4: ["Order date", "date"] } },
+  SN1: { name: "Quantity shipped", fields: { 1: "Line", 2: "Quantity shipped", 3: ["Unit", units], 4: "Shipped so far", 5: "Quantity ordered", 6: ["Ordered unit", units], 8: ["Line status", { AC: "Accepted and shipped", CC: "Complete", CP: "Partly shipped, now closed", PR: "Partly shipped, more to come", BP: "Partly shipped, more to come", IA: "Accepted" }] } },
+  MAN: { name: "Label number", fields: { 1: ["Kind of number", labelKinds], 2: "Label number", 3: "Last number in a range", 4: ["Kind of number", labelKinds], 5: "Label number" } },
+  AK1: { name: "Group being answered", fields: { 1: ["Documents in it", groupTypes], 2: "Group number", 3: "X12 version" } },
+  AK2: { name: "Document being answered", fields: { 1: ["Type", documentTypes], 2: "Control number", 3: "Guide version" } },
+  AK3: { name: "Problem in a segment", fields: { 1: "Segment", 2: "Position in the document", 3: "Loop", 4: ["Error", segmentErrors], 5: ["Error", segmentErrors], 6: ["Error", segmentErrors] } },
+  AK4: { name: "Problem in a value", fields: { 1: "Position in the segment", 2: "X12 element number", 3: ["Error", valueErrors], 4: "Value received" } },
+  AK5: { name: "Answer for the document", fields: { 1: ["Answer", verdicts], 2: ["Error", documentErrors], 3: ["Error", documentErrors], 4: ["Error", documentErrors], 5: ["Error", documentErrors], 6: ["Error", documentErrors] } },
+  AK9: { name: "Answer for the group", fields: { 1: ["Answer for the group", verdicts], 2: "Documents sent", 3: "Documents received", 4: "Documents accepted", 5: ["Error", groupErrors], 6: ["Error", groupErrors], 7: ["Error", groupErrors], 8: ["Error", groupErrors], 9: ["Error", groupErrors] } },
   BEG: {
     name: "Order basics",
     fields: {
@@ -131,7 +211,14 @@ export interface Reading {
   value: string;
   /** False when the code isn't in the lists above, so the visitor sees it as it was. */
   known: boolean;
+  /** Which value of the segment this is, counting from 1. */
+  position?: number;
 }
+
+/** A value of a segment without the spaces around it. */
+export const at = (segment: { values: string[] }, index: number) => segment.values[index]?.trim() ?? "";
+export const nameOf = (codes: Codes, code: string) => (Object.hasOwn(codes, code) ? codes[code] : code);
+export const summarize = (readings: Reading[]) => readings.map((r) => `${r.label}: ${r.value}`).join(", ");
 
 function read(field: Field, value: string): Reading {
   if (typeof field === "string") return { label: field, value, known: true };
@@ -160,7 +247,7 @@ export function explain(tag: string, values: string[]): { name: string | null; r
       continue;
     }
     const field = label?.fields[i];
-    readings.push(field ? read(field, value) : { label: `Value ${i}`, value, known: false });
+    readings.push(field ? { ...read(field, value), position: i } : { label: `Value ${i}`, value, known: false });
   }
   return { name: label?.name ?? null, readings };
 }

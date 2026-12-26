@@ -1,5 +1,6 @@
 import type { ReadOptions, ReadPlan } from "../csv/read";
 import type { Context, Encoding } from "../csv/source";
+import type { SheetChoice } from "../xlsx/workbook";
 
 /** How to read a file, plus the choices that change what a tool looks for. */
 export interface AnalyzeOptions extends ReadOptions {
@@ -9,6 +10,10 @@ export interface AnalyzeOptions extends ReadOptions {
   columns?: number[];
   trim?: boolean;
   ignoreCase?: boolean;
+  /** Treats 00412 and 412 as the same ID. */
+  ignoreZeros?: boolean;
+  /** Columns that hold the same IDs in two files, by their position in each. */
+  pairs?: [number, number][];
   /** Columns to leave out of a comparison, by position. */
   skip?: number[];
   /** With several files: how to read each one. */
@@ -21,6 +26,8 @@ export interface FileFacts extends ReadPlan {
   columns: string[];
   blankLines: number;
   mixedLineEndings: boolean;
+  /** Set when the rows came from an Excel workbook. */
+  sheet?: SheetChoice;
 }
 
 /** Facts about a file that isn't a CSV. */

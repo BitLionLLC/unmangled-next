@@ -2,7 +2,7 @@ import { lineFinder, pauser, readDocument } from "../document";
 import { UserError } from "../errors";
 import { baseName, plural } from "../format";
 import { JsonObject, type JsonValue, LongNumber, readLoose } from "../json/loose";
-import { type TableCell, type TableOptions, workbookBlocked, writeTables, type Table } from "./tables";
+import { cellText, type TableCell, type TableOptions, workbookBlocked, writeTables, type Table } from "./tables";
 import type { DocumentFacts, Tool } from "./types";
 
 export interface ListInfo {
@@ -305,7 +305,7 @@ export const jsontable: Tool<JsonTableState, JsonTableReport, JsonTableOptions, 
     const records = recordsAt(state.root, options.source);
     for (const record of records.slice(0, 25)) walker.record(record);
     const position = walker.sheets.map((s) => sheets.findIndex((full) => full.path === s.path));
-    const text = (cell: TableCell) => (cell === null || cell === undefined ? "" : typeof cell === "object" ? cell.number : String(cell)).slice(0, 200);
+    const text = (cell: TableCell) => cellText(cell).slice(0, 200);
     return {
       tables: tables.slice(0, 12).map(({ name, header, total }, i) => {
         const from = position.indexOf(i);

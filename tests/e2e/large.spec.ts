@@ -55,12 +55,12 @@ test("the newer tools stay responsive with 200,000 rows", async ({ page }, info)
   test.setTimeout(120_000);
   const path = info.outputPath("big.csv");
   await writeFile(path, largeCsv(200_000, CANARY));
-  const slugs = ["strange-characters-in-csv", "remove-duplicate-rows-from-csv", "merge-csv-files-with-different-columns", "compare-two-csv-files", "csv-mixed-date-formats", "shopify-product-csv-errors"];
+  const slugs = ["strange-characters-in-csv", "remove-duplicate-rows-from-csv", "merge-csv-files-with-different-columns", "compare-two-csv-files", "csv-mixed-date-formats", "shopify-product-csv-errors", "vlookup-two-csv-files", "csv-numbers-stored-as-text", "match-csv-to-import-template", "remove-personal-data-from-csv"];
   for (const slug of slugs) {
     await openTool(page, `/${slug}`);
     await longestPause(page);
     const input = page.getByLabel(/^Choose (a CSV file|CSV files)$/);
-    await input.setInputFiles(/merge|compare/.test(slug) ? [path, path] : path);
+    await input.setInputFiles(/merge|compare|vlookup/.test(slug) ? [path, path] : path);
     await expect(diagnosis(page)).toBeVisible({ timeout: 30_000 });
     const pause = await longestPause(page);
     process.stdout.write(`      ${slug}: longest pause ${pause} ms\n`);
@@ -78,6 +78,7 @@ test("the document tools stay responsive with 200,000 records", async ({ page },
     ["nested-json-to-excel", largeJson(200_000, CANARY)],
     ["xml-to-excel", largeXml(200_000, CANARY)],
     ["base64-to-file", Buffer.from(largeCsv(200_000, CANARY)).toString("base64")],
+    ["ofx-qfx-qbo-to-excel", `OFXHEADER:100\n\n<OFX><STMTRS><BANKTRANLIST>\n${Array.from({ length: 200_000 }, (_, i) => `<STMTTRN><TRNTYPE>POS<DTPOSTED>20260304<TRNAMT>-1.00<FITID>${CANARY}${i}<NAME>Shop</STMTTRN>`).join("\n")}\n</BANKTRANLIST></STMTRS></OFX>`],
     ["read-edi-850-purchase-order", x12("850", [["BEG*00*SA*BIG**20260302", ...lines]])],
   ];
   for (const [slug, content] of cases) {

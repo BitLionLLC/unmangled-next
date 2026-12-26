@@ -81,8 +81,8 @@ export function noticeFor(event: Stripe.Event): Notice | null {
   }
 }
 
-/** Emails the owner. Throws when it can't. */
-export async function deliver(mail: Notice & { replyTo?: { name: string; address: string } }): Promise<void> {
+/** Emails the owner, unless `to` names someone else. Throws when it can't. */
+export async function deliver(mail: Notice & { to?: string; replyTo?: { name: string; address: string } }): Promise<void> {
   const { user, pass } = smtpSettings();
   const transport = createTransport({
     host: "smtp.gmail.com", // thebitlion.com's mail is on Google Workspace.
