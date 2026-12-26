@@ -14,6 +14,8 @@ export type Request =
   | { op: "forget"; slot: Slot }
   /** Reads the headings and first rows of a CSV. */
   | { op: "peek"; blob: Blob; read: ReadOptions; rows: number }
+  /** Finds the right tool. `alike` means the first file speaks for all of them. */
+  | { op: "detect"; files: File[]; alike: boolean }
   | { op: "zip"; files: OutputFile[]; summary: string };
 
 export type ToWorker = { id: number; request: Request } | { cancel: number };

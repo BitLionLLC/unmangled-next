@@ -6,6 +6,7 @@ import { base64 } from "../tools/base64";
 import { columns } from "../tools/columns";
 import { compare } from "../tools/compare";
 import { dates } from "../tools/dates";
+import { detect } from "../tools/detect";
 import { duplicates } from "../tools/duplicates";
 import { edi } from "../tools/edi";
 import { encoding } from "../tools/encoding";
@@ -33,6 +34,7 @@ export function createHandler() {
   return async (request: Request, ctx: Context): Promise<unknown> => {
     if (request.op === "zip") return zipFiles(request.files, request.summary, ctx);
     if (request.op === "peek") return peek(request.blob, request.read, ctx, request.rows);
+    if (request.op === "detect") return detect(request.files, request.alike, ctx);
     // A batch has its own place, so it doesn't disturb the file on screen.
     const slot = request.slot ?? "screen";
     if (request.op === "forget") return void open.delete(slot);

@@ -16,6 +16,10 @@ export interface Several {
 export interface Input {
   /** Fits "Drop your ___ here" and "Choose a ___ file". */
   name: string;
+  /** Replaces "Drop your ___ here". */
+  prompt?: string;
+  /** A line under the prompt. */
+  hint?: string;
   /** The article, when it isn't "a". */
   article?: "an";
   accept: string;
@@ -139,7 +143,7 @@ export function DropZone({
   };
 
   const prompt = !several
-    ? `Drop your ${reads?.name ?? "CSV"} here`
+    ? (reads?.prompt ?? `Drop your ${reads?.name ?? "CSV"} here`)
     : several.roles
       ? have ? `Now add the ${several.roles[newest ? 0 : 1].toLowerCase()}` : `Drop both CSVs here, or the ${several.roles[0].toLowerCase()} first`
       : have ? "Add another CSV" : "Drop your CSVs here";
@@ -165,6 +169,7 @@ export function DropZone({
         className={`drop flex min-h-64 flex-col items-center justify-center gap-4 rounded-md border-2 border-dashed px-4 py-8 text-center ${over ? "border-action bg-now-bg" : "border-edge bg-page"}`}
       >
         <p className="text-2xl font-bold">{over ? "Let go to check" : prompt}</p>
+        {reads?.hint && <p className="max-w-[48ch] text-quiet">{reads.hint}</p>}
         <input
           ref={input}
           id={id}

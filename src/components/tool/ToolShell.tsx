@@ -21,6 +21,7 @@ import { countsOf, FileLinks, fileLine, SaveSummary, summaryLines } from "./down
 import { AddFile, DropZone, type Input, type Several } from "./DropZone";
 import { EncodingChoice, ReadSettings } from "./ReadSettings";
 import { SaveRecipe } from "./SaveRecipe";
+import { ToolChoices } from "./ToolChoices";
 import { type Delivered, type Loaded, useTool } from "./useTool";
 
 export interface Finding {
@@ -149,6 +150,18 @@ export function ToolShell<Report extends Reported, Options, Preview>({
           <FileBar loaded={loaded} several={ui.several} onReset={tool.reset} onReread={reread} reads={ui.reads} extra={extra} onExtra={tool.setExtra} onFiles={(files, read) => void tool.load(files, read)} onError={tool.setError} />
           {restored && (
             <p className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">Your {names.length + extra.length > 1 ? "files" : "file"} and settings are back as you left them.</p>
+          )}
+          {tool.why && (
+            <div className="border-b border-rule bg-now-bg px-5 py-3 text-now sm:px-6">
+              <p>We opened this tool because {tool.why}.</p>
+              <details>
+                <summary className="w-fit py-1 font-semibold">Use another tool for this file</summary>
+                <ToolChoices
+                  files={[...loaded.files, ...extra]}
+                  tools={toolList.filter((t) => t.id !== ui.id && reads[t.id] === reads[ui.id]).map((t) => t.id)}
+                />
+              </details>
+            </div>
           )}
           <section className="border-b border-rule p-5 sm:p-6">
             <h2 ref={heading} tabIndex={-1} className="text-2xl outline-none sm:text-3xl" data-testid="diagnosis">
@@ -509,7 +522,7 @@ function NextStep<Report extends Reported, Options, Preview>({
       // A recipe can go on only from tools whose result is one file made from one file.
       steps = made && repeatable(ui.id) ? [...before, stepWith(options, step.file)] : [];
     }
-    handOff(step.to, file, steps);
+    handOff(step.to, [file], { made: true, steps });
     router.push(toolPath(step.to));
   };
   return (

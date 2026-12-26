@@ -38,6 +38,7 @@ interface Start<Options> {
   passedOn?: boolean;
   extra?: File[];
   before?: Step[];
+  why?: string | null;
 }
 
 export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: (report: Report, previous?: Options) => Options, least = 1) {
@@ -50,6 +51,8 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
   const [extra, setExtra] = useState<File[]>([]);
   /** Steps in other tools that made the open file. */
   const [before, setBefore] = useState<Step[]>([]);
+  /** Why the home page opened this tool, while its file is on screen. */
+  const [why, setWhy] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
@@ -94,6 +97,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
       // Reading the same file another way keeps both of these.
       if (!start.previous || start.extra) setExtra(start.extra ?? []);
       if (!start.previous || start.before) setBefore(start.before ?? []);
+      if (!start.previous) setWhy(start.why ?? null);
       if (files.length < least) return setLoaded(null);
       // Reading the same files another way keeps the screen in place while the work runs.
       setLoaded((now) => (start.previous && now ? { ...now, read } : null));
@@ -178,6 +182,7 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     setPending([]);
     setExtra([]);
     setBefore([]);
+    setWhy(null);
     setError(null);
   }, [dropResults]);
 
@@ -186,7 +191,12 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
     let gone = false;
     const timer = setTimeout(() => {
       const passed = takeHandOff(tool);
-      if (passed) return void load([passed.file], {}, { passedOn: true, before: passed.steps });
+      if (passed) {
+        const { files, made, steps, why } = passed;
+        // Tools for one file give the rest the same settings.
+        const together = least > 1 ? files : files.slice(0, 1);
+        return void load(together, {}, { passedOn: made, before: steps, why, extra: files.slice(together.length) });
+      }
       void loadWork(tool).then((work) => {
         if (work && !gone) void load(work.files, work.read, { saved: work.options as Options, extra: work.extra, before: work.before });
       });
@@ -198,12 +208,12 @@ export function useTool<Report, Options, Preview>(tool: ToolId, initialOptions: 
       urls.current.forEach((url) => URL.revokeObjectURL(url));
       urls.current = [];
     };
-  }, [load, tool]);
+  }, [least, load, tool]);
 
   useEffect(() => {
     window.addEventListener(CLEAR_EVENT, reset);
     return () => window.removeEventListener(CLEAR_EVENT, reset);
   }, [reset]);
 
-  return { restored, loaded, pending, passedOn, extra, setExtra, before, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
+  return { restored, loaded, pending, passedOn, extra, setExtra, before, why, busy, error, setError, delivered, load, setOptions, run, deliver, zip, reset, cancel: () => running.current?.cancel() };
 }

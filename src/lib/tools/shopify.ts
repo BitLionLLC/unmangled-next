@@ -193,7 +193,7 @@ interface Product {
 }
 
 /** Finds Shopify's columns by name. Headings are case-sensitive there, so near misses are corrected. */
-function findColumns(header: string[]) {
+export function findColumns(header: string[]) {
   const at: ShopifyState["at"] = {};
   const headings = new Map<number, string>();
   const unknown: string[] = [];

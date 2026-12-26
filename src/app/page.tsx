@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { JsonLd } from "@/components/Seo";
+import { AnyFile } from "@/components/tool/AnyFile";
 import { postList, postPath } from "@/config/posts";
 import { site } from "@/config/site";
 import { toolGroups, toolPath, tools } from "@/config/tools";
@@ -44,12 +45,18 @@ export default function Home() {
   return (
     <>
       <JsonLd data={structured} />
-      <div className="grid items-center gap-10 pt-4 pb-14 md:grid-cols-[1.2fr_1fr]">
+      <div className="grid items-center gap-8 pt-2 pb-14 md:grid-cols-[1.2fr_1fr]">
         <div>
           <h1 className="text-4xl sm:text-5xl">{headline}</h1>
           <p className="mt-4 max-w-[46ch] text-xl text-quiet">
             Drop in a broken data file, see what’s wrong in plain English, and download a repaired copy. {rest.join(" ")}
           </p>
+        </div>
+        <div className="min-w-0 md:order-last md:col-span-2">
+          <AnyFile />
+          <noscript>
+            <p className="mt-4 border-l-4 border-care bg-care-bg px-3 py-2 text-care">Checking a file needs JavaScript, because it happens on your device instead of a server.</p>
+          </noscript>
         </div>
         <table className="grid-table bg-sheet text-lg!">
           <caption className="mb-2 text-left font-sans text-base text-quiet">What Excel did, and what the file said</caption>
@@ -67,7 +74,7 @@ export default function Home() {
           </tbody>
         </table>
       </div>
-      <h2 id="tools" className="scroll-mt-6 text-2xl">What’s wrong with your file?</h2>
+      <h2 id="tools" className="scroll-mt-6 text-2xl">Or choose the problem yourself</h2>
       {toolGroups.map((group) => (
         <section key={group.name} className="mt-6">
           <h3 className="mb-3 text-xl">{group.name}</h3>
@@ -91,7 +98,7 @@ export default function Home() {
       <div className="article">
         <h2>How it works</h2>
         <ol>
-          <li><strong>Choose the problem</strong> from the list above, and drop in your file. Each tool also has sample data to try.</li>
+          <li><strong>Drop in your file</strong> at the top of this page, and the right tool opens with it. You can also choose the problem from the list. Each tool has sample data to try.</li>
           <li><strong>See what’s wrong.</strong> The check names the exact rows, columns, or lines, and explains them without jargon.</li>
           <li><strong>Preview the fix</strong> with the old and new values next to each other, and change the settings if you need to.</li>
           <li><strong>Download a new copy</strong> with a summary of what changed.</li>
